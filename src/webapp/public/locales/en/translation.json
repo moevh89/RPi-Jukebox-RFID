@@ -41,6 +41,7 @@
         "placeholder": "Select an action",
         "actions": {
           "play_music": "Play music",
+          "spotify": "Spotify",
           "audio": "Audio & Volume",
           "host": "System",
           "timers": "Timers",
@@ -62,6 +63,19 @@
           "button-label": "Select music",
           "no-music-selected": "No music selected",
           "loading-song-error": "An error occurred while loading song."
+        },
+        "spotify": {
+          "selected": "Selected: {{uri}}",
+          "nothing-selected": "No Spotify content selected",
+          "select-playlist": "Select playlist",
+          "loading": "Loading playlists",
+          "no-playlists": "No playlists found in your Spotify account.",
+          "tracks_one": "{{count}} track",
+          "tracks_other": "{{count}} tracks",
+          "link": "Spotify link or URI",
+          "link-help": "For albums, podcasts, tracks, or someone else's playlist: In Spotify use Share, then Copy link.",
+          "link-invalid": "This is not a Spotify link or URI.",
+          "use-link": "Use link"
         },
         "audio": {
           "repeat": {

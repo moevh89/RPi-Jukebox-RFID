@@ -89,8 +89,20 @@ implemented yet. If these permissions are ever changed in the code, the login mu
 
 ## Use Spotify with cards
 
+### In the Web App
+
+Open **Cards**, swipe the card on the reader (or enter its ID) and choose the action **Spotify**:
+
+- **Select playlist** shows the playlists of your Spotify account (your own, followed and collaborative ones). Tap one to
+  assign it to the card.
+- For albums, podcasts, tracks or somebody else's playlist paste the link into **Spotify link or URI** and use it.
+  In the Spotify app use _Share_ and _Copy link_ to get it.
+
+Save the card. Spotify must be set up and logged in (see above), otherwise the list of playlists shows an error.
+
+### In the configuration file
+
 Register a card with the alias `play_spotify` and the Spotify link or URI as argument.
-In the Spotify app use _Share_ and _Copy link_ for the link of a playlist, album, track or podcast.
 
 ```yaml
 '04A1B2C3':

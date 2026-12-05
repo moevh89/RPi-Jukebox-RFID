@@ -7,7 +7,7 @@ content the device shall play and relays transport commands and the playback sta
 import logging
 import re
 import threading
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from components.player.backend import ExternalPlayerBackend
 import jukebox.plugs as plugs
@@ -20,6 +20,10 @@ _URL_RE = re.compile(r'^https?://open\.spotify\.com/(?:intl-[a-z]+/)?'
 
 # Kinds that are started as a context (list of tracks), all others are started as single item
 _CONTEXT_KINDS = ('album', 'playlist', 'artist', 'show')
+
+# Spotify returns at most 50 playlists per request. Stop at a sane total, so a huge library cannot block the RPC call
+_PLAYLISTS_PAGE_SIZE = 50
+_PLAYLISTS_MAX = 500
 
 # Number of consecutive polls without our device playing before control is handed back to MPD
 _LOST_POLLS_LIMIT = 3
@@ -202,6 +206,40 @@ class SpotifyBackend(ExternalPlayerBackend):
         logger.info(f"Playing {uri} on '{self._device_name}'")
         self._lost_polls = 0
         self._player_ctrl.backend_started(self)
+
+    @plugs.tag
+    def list_playlists(self) -> List[Dict[str, Any]]:
+        """
+        The playlists of the logged-in user (own, followed and collaborative ones), for selecting one for a card
+
+        Each entry has ``name``, ``uri``, ``owner``, ``tracks`` (number of tracks, None if unknown) and ``image``
+        (URL of a cover image, empty if there is none).
+
+        :raises SpotifyError: if Spotify is not set up
+        """
+        if self._sp is None:
+            raise SpotifyError("Spotify is not set up (enable it and log in)")
+        playlists: List[Dict[str, Any]] = []
+        offset = 0
+        while len(playlists) < _PLAYLISTS_MAX:
+            page = self._sp.current_user_playlists(limit=_PLAYLISTS_PAGE_SIZE, offset=offset)
+            for item in page.get('items') or []:
+                if not item or not item.get('uri'):  # Spotify may return empty entries
+                    continue
+                images = item.get('images') or []
+                # The track count is a nested object whose name differs between API versions
+                tracks = (item.get('tracks') or item.get('items') or {}).get('total')
+                playlists.append({
+                    'name': item.get('name', ''),
+                    'uri': item['uri'],
+                    'owner': (item.get('owner') or {}).get('display_name', ''),
+                    'tracks': tracks,
+                    'image': images[0].get('url', '') if images else '',
+                })
+            if not page.get('next'):
+                break
+            offset += _PLAYLISTS_PAGE_SIZE
+        return playlists[:_PLAYLISTS_MAX]
 
     # ------------------------------------------------------------------
     # ExternalPlayerBackend interface

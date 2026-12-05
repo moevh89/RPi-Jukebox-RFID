@@ -14,7 +14,7 @@ plugs.finalize = lambda f: f
 plugs.atexit = lambda f: f
 
 from components.playerspotify.backend import (  # noqa: E402
-    SpotifyBackend, map_playback_to_status, parse_spotify_uri, _LOST_POLLS_LIMIT)
+    SpotifyBackend, SpotifyError, map_playback_to_status, parse_spotify_uri, _LOST_POLLS_LIMIT)
 
 DEVICE = {'id': 'dev123', 'name': 'Phoniebox'}
 
@@ -240,6 +240,50 @@ class TestSetup(BackendTestCase):
         self.backend.release()
         self.sp.pause_playback.assert_not_called()
         self.player.backend_stopped.assert_not_called()
+
+
+class TestListPlaylists(BackendTestCase):
+    @staticmethod
+    def item(n, **extra):
+        return {'name': f'List {n}', 'uri': f'spotify:playlist:{n}', 'owner': {'display_name': 'Me'},
+                'tracks': {'total': n}, 'images': [{'url': f'http://img/{n}'}], **extra}
+
+    def test_maps_fields(self):
+        self.sp.current_user_playlists.return_value = {'items': [self.item(3)], 'next': None}
+        self.assertEqual(self.backend.list_playlists(), [
+            {'name': 'List 3', 'uri': 'spotify:playlist:3', 'owner': 'Me', 'tracks': 3, 'image': 'http://img/3'}])
+
+    def test_pages_are_followed(self):
+        pages = [{'items': [self.item(i) for i in range(50)], 'next': 'x'},
+                 {'items': [self.item(i) for i in range(50, 60)], 'next': None}]
+        self.sp.current_user_playlists.side_effect = pages
+        result = self.backend.list_playlists()
+        self.assertEqual(len(result), 60)
+        self.assertEqual([c.kwargs['offset'] for c in self.sp.current_user_playlists.call_args_list], [0, 50])
+
+    def test_empty_entries_and_missing_fields_are_tolerated(self):
+        bare = {'name': 'Bare', 'uri': 'spotify:playlist:bare'}
+        self.sp.current_user_playlists.return_value = {'items': [None, {'name': 'no uri'}, bare], 'next': None}
+        self.assertEqual(self.backend.list_playlists(),
+                         [{'name': 'Bare', 'uri': 'spotify:playlist:bare', 'owner': '', 'tracks': None, 'image': ''}])
+
+    def test_track_count_under_other_key(self):
+        self.sp.current_user_playlists.return_value = {'items': [self.item(2, tracks=None, items={'total': 7})],
+                                                       'next': None}
+        self.assertEqual(self.backend.list_playlists()[0]['tracks'], 7)
+
+    def test_endless_paging_is_capped(self):
+        self.sp.current_user_playlists.side_effect = lambda limit, offset: {
+            'items': [self.item(offset + i) for i in range(limit)], 'next': 'more'}
+        self.assertEqual(len(self.backend.list_playlists()), 500)
+
+    def test_not_set_up(self):
+        self.backend.set_client(None)
+        with self.assertRaises(SpotifyError):
+            self.backend.list_playlists()
+
+    def test_is_callable_through_rpc(self):
+        self.assertTrue(getattr(SpotifyBackend.list_playlists, 'plugs_callable', False))
 
 
 if __name__ == '__main__':

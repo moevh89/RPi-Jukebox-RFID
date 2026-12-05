@@ -8,6 +8,7 @@ import {
 
 import SelectCommandAliases from './select-command-aliases';
 import SelectPlayMusic from './actions/play-music';
+import SelectSpotify from './actions/spotify';
 import SelectTimers from './actions/timers';
 import SelectAudio from './actions/audio';
 import { buildActionData } from '../utils';
@@ -65,6 +66,13 @@ const ControlsSelector = ({
           <SelectPlayMusic
             actionData={actionData}
             cardId={cardId}
+          />
+        }
+
+        {actionData.action === 'spotify' &&
+          <SelectSpotify
+            actionData={actionData}
+            handleActionDataChange={handleActionDataChange}
           />
         }
 

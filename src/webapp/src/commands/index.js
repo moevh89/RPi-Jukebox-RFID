@@ -77,6 +77,12 @@ const commands = {
     method: 'play_album',
     argKeys: ['albumartist', 'album']
   },
+  play_spotify: {
+    _package: 'spotify',
+    plugin: 'ctrl',
+    method: 'play_uri',
+    argKeys: ['uri']
+  },
   pause: {
     _package: 'player',
     plugin: 'ctrl',
@@ -271,6 +277,11 @@ const commands = {
   },
 
   // Spotify
+  spotifyPlaylists: {
+    _package: 'spotify',
+    plugin: 'ctrl',
+    method: 'list_playlists',
+  },
   spotifyStatus: {
     _package: 'spotify',
     plugin: 'config',
