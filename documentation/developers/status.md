@@ -197,7 +197,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 - [x] Setup (Client ID, login) in the Web App
 - [x] Cards for tracks, albums and playlists, with playlist picker in the Web App
 - [x] Second swipe
-- [ ] Cover art and title of Spotify content in the Web App player
+- [x] Cover art and title of Spotify content in the Web App player
 - [ ] Tested on real hardware
 
 ### Others
