@@ -158,7 +158,9 @@ class TestPolling(BackendTestCase):
         self.assertEqual((topic, payload['title']), ('playerstatus', 'Song'))
         self.assertEqual(self.backend.playerstatus()['state'], 'play')
 
-    def test_inactive_does_not_call_api(self):
+    def test_inactive_does_not_call_api_if_takeover_is_off(self):
+        self.player.active_backend = None
+        self.backend = SpotifyBackend(self.sp, 'Phoniebox', self.player, self.publish, idle_poll_interval=0)
         self.player.active_backend = None
         self.backend.poll_status()
         self.sp.current_playback.assert_not_called()
@@ -473,3 +475,77 @@ class TestRateLimit(BackendTestCase):
         self.backend.poll_status()
         self.backend.set_client(self.sp)
         self.assertEqual(self.backend.rate_limit_pause(), 0)
+
+
+class TestTakeover(BackendTestCase):
+    """Spotify was started on our device from outside, e.g. in the Spotify app"""
+    def setUp(self):
+        super().setUp()
+        self.clock = FakeClock()
+        self.backend = SpotifyBackend(self.sp, 'Phoniebox', self.player, self.publish, clock=self.clock,
+                                      idle_poll_interval=5)
+        self.player.active_backend = None
+
+    def test_takes_over_playing_music_on_our_device(self):
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        self.player.backend_started.assert_called_once_with(self.backend)
+        topic, payload = self.publish.call_args[0]
+        self.assertEqual((topic, payload['title'], payload['state']), ('playerstatus', 'Song', 'play'))
+        self.assertEqual(self.backend.playerstatus()['title'], 'Song')
+
+    def test_leaves_paused_music_alone(self):
+        self.sp.current_playback.return_value = playback(is_playing=False)
+        self.backend.poll_status()
+        self.player.backend_started.assert_not_called()
+
+    def test_leaves_other_devices_alone(self):
+        self.sp.current_playback.return_value = playback(device='Phone')
+        self.backend.poll_status()
+        self.player.backend_started.assert_not_called()
+
+    def test_nothing_playing(self):
+        self.sp.current_playback.return_value = None
+        self.backend.poll_status()
+        self.player.backend_started.assert_not_called()
+
+    def test_checks_only_once_per_interval(self):
+        self.sp.current_playback.return_value = None
+        self.backend.poll_status()
+        self.clock.now += 2
+        self.backend.poll_status()
+        self.assertEqual(self.sp.current_playback.call_count, 1)
+        self.clock.now += 3
+        self.backend.poll_status()
+        self.assertEqual(self.sp.current_playback.call_count, 2)
+
+    def test_forgets_what_was_started_by_card(self):
+        self.backend._last_content = ('playlist', 'spotify:playlist:abc')
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        self.assertIsNone(self.backend._last_content)
+
+    def test_no_check_without_player_plugin(self):
+        backend = SpotifyBackend(self.sp, 'Phoniebox', None, self.publish, clock=self.clock)
+        backend.poll_status()
+        self.sp.current_playback.assert_not_called()
+
+    def test_no_check_while_rate_limited(self):
+        self.sp.current_playback.side_effect = RateLimitError(60)
+        self.backend.poll_status()
+        self.clock.now += 10
+        self.backend.poll_status()
+        self.assertEqual(self.sp.current_playback.call_count, 1)
+
+    def test_error_does_not_take_over(self):
+        self.sp.current_playback.side_effect = RuntimeError('network')
+        self.backend.poll_status()
+        self.player.backend_started.assert_not_called()
+
+    def test_card_swipe_after_takeover_is_a_first_swipe(self):
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        self.player.active_backend = self.backend
+        self.backend.play_uri('spotify:playlist:abc')
+        self.player.handle_second_swipe.assert_not_called()
+        self.sp.start_playback.assert_called_once()

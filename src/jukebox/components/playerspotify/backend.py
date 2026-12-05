@@ -113,13 +113,18 @@ class SpotifyBackend(ExternalPlayerBackend):
     :param device_name: Name of the librespot device as shown in Spotify Connect
     :param player_ctrl: The MPD player plugin (``player.ctrl``) that hands over control to this backend
     :param publish: Function ``publish(topic, payload)`` for status publishing
+    :param clock: Time source in seconds, replaceable for tests
+    :param idle_poll_interval: Seconds between checks whether Spotify was started on our device from outside (e.g. in
+        the Spotify app) while Spotify is not in control. 0 switches the check off
     """
     name = 'spotify'
 
     def __init__(self, sp, device_name: str, player_ctrl, publish: Callable[[str, Dict[str, Any]], None],
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, idle_poll_interval: float = 5.0):
         self._sp = sp
         self._clock = clock
+        self._idle_poll_interval = idle_poll_interval
+        self._next_idle_poll = 0.0
         self._pause_until = 0.0
         self._device_name = device_name
         self._player_ctrl = player_ctrl
@@ -384,14 +389,49 @@ class SpotifyBackend(ExternalPlayerBackend):
     # ------------------------------------------------------------------
     # Status polling
     # ------------------------------------------------------------------
+    def _take_over_external_playback(self) -> None:
+        """
+        Take control if Spotify plays on our device although we did not start it, e.g. from the Spotify app
+
+        Only music that is playing is taken over, a paused session is left alone. Checked at most once per
+        ``idle_poll_interval`` to spare the Web API request limit.
+        """
+        if self._player_ctrl is None or self._idle_poll_interval <= 0:
+            return
+        now = self._clock()
+        if now < self._next_idle_poll:
+            return
+        self._next_idle_poll = now + self._idle_poll_interval
+        try:
+            playback = self._sp.current_playback()
+        except Exception as e:
+            self._note_error(e)
+            logger.debug(f"Could not check for Spotify playback: {e.__class__.__name__}: {e}")
+            return
+        device_name = ((playback or {}).get('device') or {}).get('name')
+        if not playback or device_name != self._device_name or not playback.get('is_playing'):
+            return
+        status = map_playback_to_status(playback)
+        with self._lock:
+            self._last_status = status
+            self._last_content = None  # Unknown: a card swipe for it counts as first swipe
+        self._lost_polls = 0
+        logger.info("Spotify was started on this device from outside. Taking over playback control")
+        self._player_ctrl.backend_started(self)
+        self._publish('playerstatus', status)
+
     def poll_status(self) -> None:
         """
         Fetch the playback status and publish it. Called periodically by a timer.
 
-        Does nothing while MPD is in control. If our device stops being the playback device (e.g. someone switched to
-        a phone, or Spotify closed the idle session), control is handed back to MPD.
+        While MPD is in control, only look from time to time whether Spotify was started on our device from outside
+        (see :meth:`_take_over_external_playback`). While Spotify is in control: if our device stops being the playback
+        device (e.g. someone switched to a phone, or Spotify closed the idle session), control is handed back to MPD.
         """
-        if self._sp is None or not self._is_active() or self.rate_limit_pause() > 0:
+        if self._sp is None or self.rate_limit_pause() > 0:
+            return
+        if not self._is_active():
+            self._take_over_external_playback()
             return
         try:
             playback = self._sp.current_playback()

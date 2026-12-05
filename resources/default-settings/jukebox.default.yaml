@@ -110,6 +110,10 @@ playerspotify:
   device_name: Phoniebox
   # Seconds between status requests to Spotify while Spotify is playing
   status_poll_interval: 2.0
+  # Seconds between checks whether Spotify was started on the Jukebox from outside (e.g. in the Spotify app) while
+  # Spotify is not in control. Then the Jukebox takes over: MPD pauses, Web App and buttons control Spotify.
+  # 0 switches it off. A low value uses more of the Spotify request limit.
+  idle_poll_interval: 5.0
 rpc:
   tcp_port: 5555
   websocket_port: 5556

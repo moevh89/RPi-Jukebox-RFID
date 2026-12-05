@@ -123,6 +123,18 @@ What happens when a card is swiped again while its content is still the current 
 beginning, toggle pause/play, skip to the next track, do nothing, or start again only if playback has stopped.
 If playback has stopped, the card is simply started again, except with _do nothing_.
 
+## Play from the Spotify app
+
+Open the Spotify app (same account), tap _Devices_ and choose the Jukebox (the device name, `Phoniebox` by default).
+Spotify then plays on the Jukebox without a card. Within a few seconds the Jukebox notices it and takes over:
+local music (MPD) is paused, and the Web App, buttons and timers control Spotify, the Web App shows title and cover.
+
+Only music that is playing is taken over. Starting a card, folder or album from the local library stops Spotify again.
+
+The Jukebox looks for Spotify playing on its device every `playerspotify.idle_poll_interval` seconds (default 5,
+`0` switches this off). Every look is a request to Spotify, which limits the number of requests. If Spotify reports
+that limit, the Jukebox pauses all requests for the time Spotify asks for (see the log).
+
 ## Troubleshooting
 
 - **The log says "Spotify device ... not found"**: librespot is not running or not logged in, or its name differs from
