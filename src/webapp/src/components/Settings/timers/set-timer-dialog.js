@@ -16,6 +16,12 @@ import { useTheme } from '@mui/material/styles';
 import {
   SliderTimer
 } from '../../general';
+import { TIMER_STEPS } from '../../../config';
+
+// The saved default is only offered if the slider has a step for it
+const offeredSeconds = (seconds) => (
+  TIMER_STEPS.includes((seconds || 0) / 60) ? seconds : 0
+);
 
 export default function SetTimerDialog({
   type,
@@ -24,6 +30,7 @@ export default function SetTimerDialog({
   cancelTimer,
   waitSeconds,
   setWaitSeconds,
+  defaultWaitSeconds,
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -31,7 +38,7 @@ export default function SetTimerDialog({
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const handleClickOpen = () => {
-    setWaitSeconds(0);
+    setWaitSeconds(offeredSeconds(defaultWaitSeconds));
     setDialogOpen(true);
   };
 

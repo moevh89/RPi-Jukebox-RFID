@@ -14,6 +14,7 @@ const useTimer = (type) => {
     isLoading: true,
     status: { enabled: false },
     waitSeconds: 0,
+    defaultWaitSeconds: 0,
     running: true
   });
 
@@ -30,6 +31,8 @@ const useTimer = (type) => {
         status: timerStatus,
         enabled: timerStatus?.enabled,
         running: timerStatus.running ?? true,
+        // The wait time the timer was last set to (saved in the configuration)
+        defaultWaitSeconds: timerStatus?.wait_seconds ?? 0,
         error: null,
         isLoading: false
       }));
@@ -81,7 +84,7 @@ const useTimer = (type) => {
 };
 
 // Separate component for timer actions
-const TimerActions = ({ enabled, running, status, error, isLoading, type, onSetTimer, onCancelTimer, waitSeconds, onSetWaitSeconds }) => {
+const TimerActions = ({ enabled, running, status, error, isLoading, type, onSetTimer, onCancelTimer, waitSeconds, onSetWaitSeconds, defaultWaitSeconds }) => {
   const { t } = useTranslation();
 
   return (
@@ -105,6 +108,7 @@ const TimerActions = ({ enabled, running, status, error, isLoading, type, onSetT
           cancelTimer={onCancelTimer}
           waitSeconds={waitSeconds}
           setWaitSeconds={onSetWaitSeconds}
+          defaultWaitSeconds={defaultWaitSeconds}
         />
       )}
     </Box>

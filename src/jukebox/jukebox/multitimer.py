@@ -169,7 +169,8 @@ class GenericTimerClass:
     """
 
     def __init__(self, name: str, wait_seconds: float, function: Callable,
-                 args: Optional[list] = None, kwargs: Optional[dict] = None):
+                 args: Optional[list] = None, kwargs: Optional[dict] = None,
+                 on_new_wait_seconds: Optional[Callable[[float], None]] = None):
         """Initialize the timer.
 
         Args:
@@ -178,7 +179,10 @@ class GenericTimerClass:
             function: Function to call
             args: Positional arguments for function
             kwargs: Keyword arguments for function
+            on_new_wait_seconds: Called with the new wait time whenever the timer is started with a wait time,
+                e.g. to remember it as the new default
         """
+        self.on_new_wait_seconds = on_new_wait_seconds
         self.timer_thread = None
         self.args = args if args is not None else []
         self.kwargs = kwargs if kwargs is not None else {}
@@ -202,6 +206,11 @@ class GenericTimerClass:
             return
         if wait_seconds is not None:
             self._wait_seconds = wait_seconds
+            if self.on_new_wait_seconds is not None:
+                try:
+                    self.on_new_wait_seconds(wait_seconds)
+                except Exception as e:
+                    logger.error(f"Timer '{self._name}': could not handle new wait time: {e.__class__.__name__}: {e}")
         self.timer_thread = MultiTimer(self._wait_seconds, self._iterations,
                                      self._function, self.args, self.kwargs)
         self.timer_thread.daemon = True

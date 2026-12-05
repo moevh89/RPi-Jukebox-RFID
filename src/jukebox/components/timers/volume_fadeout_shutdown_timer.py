@@ -54,8 +54,14 @@ class VolumeFadoutAndShutdown:
     MIN_TOTAL_DURATION = 120  # 2 minutes minimum
     FADEOUT_DURATION = 120    # Last 2 minutes for fadeout
 
-    def __init__(self, name):
+    def __init__(self, name, on_new_duration=None):
+        """
+        :param name: Timer identifier
+        :param on_new_duration: Called with the duration whenever the timer is started with one,
+            e.g. to remember it as the new default
+        """
         self.name = name
+        self.on_new_duration = on_new_duration
         self.default_timeout = cfg.setndefault('timers', 'volume_fadeout', 'default_timeout_sec', value=600)
 
         self.shutdown_timer = None
@@ -116,6 +122,14 @@ class VolumeFadoutAndShutdown:
         if duration < self.MIN_TOTAL_DURATION:
             raise VolumeFadeoutError(f"Duration must be at least {self.MIN_TOTAL_DURATION} seconds")
 
+        if wait_seconds is not None:
+            self.default_timeout = duration
+            if self.on_new_duration is not None:
+                try:
+                    self.on_new_duration(duration)
+                except Exception as e:
+                    logger.error(f"Could not handle new timer duration: {e.__class__.__name__}: {e}")
+
         self.start_time = time.time()
         self.total_duration = duration
 
@@ -175,6 +189,7 @@ class VolumeFadoutAndShutdown:
             return {
                 'enabled': False,
                 'type': 'VolumeFadoutAndShutdown',
+                'wait_seconds': self.default_timeout,
                 'total_duration': None,
                 'remaining_seconds': 0,
                 'progress_percent': 0,
@@ -189,6 +204,7 @@ class VolumeFadoutAndShutdown:
         return {
             'enabled': True,
             'type': 'VolumeFadoutAndShutdown',
+            'wait_seconds': self.total_duration,
             'total_duration': self.total_duration,
             'remaining_seconds': remaining,
             'progress_percent': progress,

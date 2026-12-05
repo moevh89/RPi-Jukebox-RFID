@@ -130,8 +130,8 @@ timers:
     # Inactivity is defined as: no music playing, no active SSH sessions, no changes in configs or audio content.
     timeout_sec: 0
   # These timers are always disabled after start
-  # The following values only give the default values.
-  # These can be changed when enabling the respective timer on a case-by-case basis w/o saving
+  # The following values give the default values. When a timer is set (e.g. in the Web App) with a new wait time,
+  # that time is saved here as the new default.
   shutdown:
     default_timeout_sec: 3600
   stop_player:
@@ -139,6 +139,8 @@ timers:
   volume_fade_out:
     default_time_per_iteration_sec: 900
     number_of_steps: 10
+  volume_fadeout:
+    default_timeout_sec: 600
 host:
   # Do not actually execute system shutdown and reboot commands
   debug_mode: false
