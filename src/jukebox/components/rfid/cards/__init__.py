@@ -118,7 +118,7 @@ def register_card(card_id: str, cmd_alias: str,
         if args is not None:
             cfg_cards[card_id]['args'] = args
         if kwargs is not None:
-            cfg_cards[card_id]['kwargs'] = args
+            cfg_cards[card_id]['kwargs'] = kwargs
         if ignore_same_id_delay is not None:
             cfg_cards[card_id]['ignore_same_id_delay'] = ignore_same_id_delay
         if ignore_card_removal_action is not None:
