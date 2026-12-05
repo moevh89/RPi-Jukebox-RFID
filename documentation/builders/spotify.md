@@ -116,6 +116,13 @@ artist, podcast, track or episode. Your own private playlists work as well.
 While Spotify plays, the player controls (play, pause, next, volume, ...) of the Web App, buttons and cards control Spotify.
 When something from the local music library is started, Spotify is stopped.
 
+### Swiping the same card again (second swipe)
+
+What happens when a card is swiped again while its content is still the current one is set in the Web App under
+**Settings**, **Second swipe**, and applies to music from the library and to Spotify alike: start again from the
+beginning, toggle pause/play, skip to the next track, do nothing, or start again only if playback has stopped.
+If playback has stopped, the card is simply started again, except with _do nothing_.
+
 ## Troubleshooting
 
 - **The log says "Spotify device ... not found"**: librespot is not running or not logged in, or its name differs from

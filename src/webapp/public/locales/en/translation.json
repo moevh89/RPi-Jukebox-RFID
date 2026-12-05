@@ -306,7 +306,9 @@
       "restart": "Restart playlist",
       "toggle": "Toggle pause / play",
       "skip": "Skip to next track",
-      "ignore": "Ignore audio playout triggers, only system commands"
+      "ignore": "Do nothing, the music just keeps playing",
+      "replay_if_stopped": "Restart only if the playlist has finished",
+      "other": "Currently set to \"{{option}}\" in the configuration file. Choose an option to replace it."
     },
     "status": {
       "title": "System",

@@ -141,19 +141,26 @@ class MpdLock:
         return self._lock.locked()
 
 
-def _delegate_to_backend(func):
+def _delegate_to_backend(func=None, *, backend_method: Optional[str] = None):
     """
     Forward the call to the active external backend (if any) instead of executing it on MPD.
 
-    Must be placed below ``@plugs.tag``. The backend method must have the same name as the decorated method.
+    Must be placed below ``@plugs.tag``. The backend method must have the same name as the decorated method,
+    unless ``backend_method`` names a different one.
     """
-    @functools.wraps(func)
-    def wrapper(self, *args, **kwargs):
-        backend = self._backend
-        if backend is not None:
-            return getattr(backend, func.__name__)(*args, **kwargs)
-        return func(self, *args, **kwargs)
-    return wrapper
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(self, *args, **kwargs):
+            backend = self._backend
+            if backend is not None:
+                return getattr(backend, backend_method or func.__name__)(*args, **kwargs)
+            return func(self, *args, **kwargs)
+        return wrapper
+    return decorator(func) if func is not None else decorator
+
+
+# Options for the second swipe that can be chosen through RPC (and the Web App). Others can be set in the config file.
+SECOND_SWIPE_OPTIONS = ('restart', 'toggle', 'skip', 'ignore', 'replay_if_stopped')
 
 
 class PlayerMPD:
@@ -171,8 +178,11 @@ class PlayerMPD:
                                          'skip': self.next,
                                          'rewind': self.rewind,
                                          'replay': self.replay,
+                                         'restart': self.replay,
                                          'replay_if_stopped': self.replay_if_stopped}
+        # The action to run on second swipe. None means: do nothing
         self.second_swipe_action = None
+        self.second_swipe_option = 'ignore'
         self.decode_2nd_swipe_option()
 
         self.end_of_playlist_next_action = utils.get_config_action(cfg,
@@ -302,13 +312,22 @@ class PlayerMPD:
         self.mpd_client.connect(self.mpd_host, 6600)
 
     def decode_2nd_swipe_option(self):
-        cfg_2nd_swipe_action = cfg.setndefault('playermpd', 'second_swipe_action', 'alias', value='none').lower()
-        if cfg_2nd_swipe_action not in [*self.second_swipe_action_dict.keys(), 'none', 'custom']:
-            logger.error(f"Config mpd.second_swipe_action must be one of "
-                         f"{[*self.second_swipe_action_dict.keys(), 'none', 'custom']}. Ignore setting.")
+        """
+        Read the second swipe option from the config
+
+        'ignore' (also written as 'none', and used for invalid values) does nothing on second swipe.
+        """
+        cfg_2nd_swipe_action = str(cfg.setndefault('playermpd', 'second_swipe_action', 'alias', value='ignore')).lower()
+        valid = [*self.second_swipe_action_dict.keys(), 'ignore', 'none', 'custom']
+        self.second_swipe_action = None
+        self.second_swipe_option = 'ignore'
+        if cfg_2nd_swipe_action not in valid:
+            logger.error(f"Config playermpd.second_swipe_action must be one of {valid}. Ignoring second swipe.")
+            return
         if cfg_2nd_swipe_action in self.second_swipe_action_dict.keys():
             self.second_swipe_action = self.second_swipe_action_dict[cfg_2nd_swipe_action]
-        if cfg_2nd_swipe_action == 'custom':
+            self.second_swipe_option = cfg_2nd_swipe_action
+        elif cfg_2nd_swipe_action == 'custom':
             custom_action = utils.decode_rpc_call(cfg.getn('playermpd', 'second_swipe_action', default=None))
             self.second_swipe_action = functools.partial(plugs.call_ignore_errors,
                                                          custom_action['package'],
@@ -316,6 +335,65 @@ class PlayerMPD:
                                                          custom_action['method'],
                                                          custom_action['args'],
                                                          custom_action['kwargs'])
+            self.second_swipe_option = 'custom'
+
+    @plugs.tag
+    def get_second_swipe(self):
+        """
+        The current second swipe option and the options that can be set with :meth:`set_second_swipe`
+
+        The current option may also be one that is only available in the config file (e.g. 'custom', 'rewind', 'play').
+        """
+        return {'option': self.second_swipe_option, 'options': list(SECOND_SWIPE_OPTIONS)}
+
+    @plugs.tag
+    def set_second_swipe(self, option: str):
+        """
+        Choose what happens when the card of the music that is already playing is swiped again
+
+        * ``restart``: start the playlist again from the beginning
+        * ``toggle``: pause / resume
+        * ``skip``: skip to the next track
+        * ``ignore``: do nothing, the music just continues (and nothing happens if it has finished)
+        * ``replay_if_stopped``: start again only if the playlist has finished, otherwise do nothing
+
+        The choice is saved in the configuration file. Apart from ``ignore`` and ``replay_if_stopped`` a card starts
+        its music again if nothing is playing any more, as there is nothing to pause or skip.
+
+        :param option: One of the options above
+        :raises ValueError: for any other option
+        :return: Same as :meth:`get_second_swipe`
+        """
+        if option not in SECOND_SWIPE_OPTIONS:
+            raise ValueError(f"Second swipe option must be one of {list(SECOND_SWIPE_OPTIONS)}, not '{option}'")
+        cfg.setn('playermpd', 'second_swipe_action', 'alias', value=option)
+        cfg.save()
+        self.decode_2nd_swipe_option()
+        return self.get_second_swipe()
+
+    def handle_second_swipe(self, stopped: bool = False, before_action=None) -> bool:
+        """
+        Called when a card of the content that is already playing is swiped again
+
+        Runs the configured second swipe action. Used for MPD cards and by external backends (e.g. Spotify) alike,
+        the action then goes to the active backend.
+
+        :param stopped: True, if the playlist has finished. There is nothing to toggle or skip then,
+            so the swipe counts as first swipe. Only 'ignore' still ignores it
+        :param before_action: Function to call before the action is run, but only if this was a second swipe
+        :return: True, if the swipe was handled as second swipe. False: treat it as first swipe, i.e. start the content
+        """
+        option = self.second_swipe_option
+        # 'replay_if_stopped' needs no action of its own: while the music is not stopped it does nothing,
+        # when it is stopped the swipe is a first swipe
+        if option != 'ignore' and stopped:
+            return False
+        if before_action is not None:
+            before_action()
+        if option not in ('ignore', 'replay_if_stopped') and self.second_swipe_action is not None:
+            logger.debug(f'Calling second swipe action ({option})')
+            self.second_swipe_action()
+        return True
 
     def mpd_retry_with_mutex(self, mpd_cmd, *args):
         """
@@ -469,6 +547,7 @@ class PlayerMPD:
             self.mpd_client.seekcur(new_time)
 
     @plugs.tag
+    @_delegate_to_backend(backend_method='restart')
     def rewind(self):
         """
         Re-start current playlist from first track
@@ -479,6 +558,7 @@ class PlayerMPD:
             self.mpd_client.play(0)
 
     @plugs.tag
+    @_delegate_to_backend(backend_method='restart')
     def replay(self):
         """
         Re-start playing the last-played folder
@@ -486,7 +566,9 @@ class PlayerMPD:
         Will reset settings to folder config"""
         logger.debug("Replay")
         with self.mpd_lock:
-            self.play_folder(self.music_player_status['player_status']['last_played_folder'])
+            last_played_folder = self.music_player_status['player_status']['last_played_folder']
+            if last_played_folder:
+                self.play_folder(last_played_folder)
 
     @plugs.tag
     @_delegate_to_backend
@@ -503,9 +585,12 @@ class PlayerMPD:
         > [!NOTE]
         > To me this seems much like the behaviour of play,
         > but we keep it as it is specifically implemented in box 2.X"""
+        if self._backend is not None:
+            return  # Spotify is never 'stopped', so there is nothing to do
         with self.mpd_lock:
-            if self.mpd_status['state'] == 'stop':
-                self.play_folder(self.music_player_status['player_status']['last_played_folder'])
+            last_played_folder = self.music_player_status['player_status']['last_played_folder']
+            if self.mpd_status['state'] == 'stop' and last_played_folder:
+                self.play_folder(last_played_folder)
 
     # Shuffle
     def _shuffle(self, random):
@@ -600,6 +685,8 @@ class PlayerMPD:
             self.mpd_client.clear()
             self.mpd_client.addid(song_url)
             self.mpd_client.play()
+            # Not a folder card: swiping the card of the last folder must start it again, not count as second swipe
+            self.music_player_status['player_status']['last_played_folder'] = ''
 
     @plugs.tag
     def resume(self):
@@ -609,6 +696,10 @@ class PlayerMPD:
             elapsed = self.current_folder_status["ELAPSED"]
             self.mpd_client.seek(songpos, elapsed)
             self.mpd_client.play()
+
+    @staticmethod
+    def _run_play_card_callbacks(folder: str, state: PlayCardState):
+        play_card_callbacks.run_callbacks(folder, state)
 
     @plugs.tag
     def play_card(self, folder: str, recursive: bool = False):
@@ -635,22 +726,21 @@ class PlayerMPD:
         logger.debug(f"last_played_folder = {self.music_player_status['player_status']['last_played_folder']}")
         with self.mpd_lock:
             # While an external backend is playing, a card for an MPD folder is always a first swipe
-            is_second_swipe = (self._backend is None
-                               and self.music_player_status['player_status']['last_played_folder'] == folder)
-        if self.second_swipe_action is not None and is_second_swipe:
-            logger.debug('Calling second swipe action')
+            is_same_folder = (self._backend is None
+                              and self.music_player_status['player_status']['last_played_folder'] == folder)
+            stopped = self.mpd_status.get('state', 'stop') == 'stop'
+        if is_same_folder and self.handle_second_swipe(
+                stopped=stopped,
+                # run callbacks before the second swipe action is invoked
+                before_action=functools.partial(self._run_play_card_callbacks, folder, PlayCardState.secondSwipe)):
+            return
 
-            # run callbacks before second_swipe_action is invoked
-            play_card_callbacks.run_callbacks(folder, PlayCardState.secondSwipe)
+        logger.debug('Calling first swipe action')
 
-            self.second_swipe_action()
-        else:
-            logger.debug('Calling first swipe action')
+        # run callbacks before play_folder is invoked
+        play_card_callbacks.run_callbacks(folder, PlayCardState.firstSwipe)
 
-            # run callbacks before play_folder is invoked
-            play_card_callbacks.run_callbacks(folder, PlayCardState.firstSwipe)
-
-            self.play_folder(folder, recursive)
+        self.play_folder(folder, recursive)
 
     @plugs.tag
     def get_single_coverart(self, song_url):
@@ -739,6 +829,8 @@ class PlayerMPD:
             self.mpd_client.clear()
             self.mpd_retry_with_mutex(self.mpd_client.findadd, 'albumartist', albumartist, 'album', album)
             self.mpd_client.play()
+            # Not a folder card: swiping the card of the last folder must start it again, not count as second swipe
+            self.music_player_status['player_status']['last_played_folder'] = ''
 
     @plugs.tag
     def queue_load(self, folder):

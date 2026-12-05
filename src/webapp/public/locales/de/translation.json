@@ -306,7 +306,9 @@
       "restart": "Wiedergabeliste neu starten",
       "toggle": "Pause / Wiedergabe umschalten",
       "skip": "Zum nächsten Track springen",
-      "ignore": "Nur Systembefehle mehrfach ausführen"
+      "ignore": "Nichts tun, die Musik läuft einfach weiter",
+      "replay_if_stopped": "Nur neu starten, wenn die Wiedergabeliste zu Ende ist",
+      "other": "Aktuell in der Konfigurationsdatei auf „{{option}}“ gesetzt. Eine Auswahl ersetzt diesen Wert."
     },
     "status": {
       "title": "Systemstatus",

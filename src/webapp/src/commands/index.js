@@ -276,6 +276,18 @@ const commands = {
     argKeys: ['option'],
   },
 
+  // Second swipe
+  getSecondSwipe: {
+    _package: 'player',
+    plugin: 'ctrl',
+    method: 'get_second_swipe',
+  },
+  setSecondSwipe: {
+    _package: 'player',
+    plugin: 'ctrl',
+    method: 'set_second_swipe',
+  },
+
   // Spotify
   spotifyPlaylists: {
     _package: 'spotify',

@@ -286,5 +286,75 @@ class TestListPlaylists(BackendTestCase):
         self.assertTrue(getattr(SpotifyBackend.list_playlists, 'plugs_callable', False))
 
 
+class TestSecondSwipe(BackendTestCase):
+    def setUp(self):
+        super().setUp()
+        self.player.handle_second_swipe.return_value = True
+
+    def test_same_content_while_active_is_second_swipe(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.sp.start_playback.reset_mock()
+        self.backend.play_uri('https://open.spotify.com/playlist/abc?si=x')  # a link to the same content
+        self.player.handle_second_swipe.assert_called_once_with(stopped=False)
+        self.sp.start_playback.assert_not_called()
+        self.assertEqual(self.player.backend_started.call_count, 1)
+
+    def test_first_swipe_never_asks(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.player.handle_second_swipe.assert_not_called()
+
+    def test_player_can_refuse_the_second_swipe(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.player.handle_second_swipe.return_value = False
+        self.backend.play_uri('spotify:playlist:abc')
+        self.assertEqual(self.sp.start_playback.call_count, 2)
+
+    def test_other_content_is_first_swipe(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.backend.play_uri('spotify:playlist:other')
+        self.player.handle_second_swipe.assert_not_called()
+        self.assertEqual(self.sp.start_playback.call_count, 2)
+
+    def test_same_kind_but_other_id_and_same_id_other_kind(self):
+        self.backend.play_uri('spotify:album:abc')
+        self.backend.play_uri('spotify:playlist:abc')
+        self.player.handle_second_swipe.assert_not_called()
+
+    def test_not_a_second_swipe_if_mpd_took_over_in_between(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.player.active_backend = None  # MPD played something else, Spotify was stopped
+        self.backend.play_uri('spotify:playlist:abc')
+        self.player.handle_second_swipe.assert_not_called()
+        self.assertEqual(self.sp.start_playback.call_count, 2)
+
+    def test_failed_start_is_not_remembered(self):
+        self.sp.start_playback.side_effect = RuntimeError('boom')
+        self.backend.play_uri('spotify:playlist:abc')
+        self.sp.start_playback.side_effect = None
+        self.backend.play_uri('spotify:playlist:abc')
+        self.player.handle_second_swipe.assert_not_called()
+
+    def test_released_or_lost_session_forgets_content(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.backend.release()
+        self.player.active_backend = self.backend
+        self.backend.play_uri('spotify:playlist:abc')
+        self.player.handle_second_swipe.assert_not_called()
+
+    def test_restart_starts_last_content_again(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.backend.restart()
+        self.assertEqual(self.sp.start_playback.call_args_list[-1].kwargs,
+                         {'device_id': 'dev123', 'context_uri': 'spotify:playlist:abc'})
+        self.backend.play_uri('spotify:track:t1')
+        self.backend.restart()
+        self.assertEqual(self.sp.start_playback.call_args_list[-1].kwargs,
+                         {'device_id': 'dev123', 'uris': ['spotify:track:t1']})
+
+    def test_restart_without_content_does_nothing(self):
+        self.backend.restart()
+        self.sp.start_playback.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -82,7 +82,9 @@ playermpd:
   status_file: ../../shared/settings/music_player_status.json
   second_swipe_action:
     # Note: Does not follow the RPC alias convention (yet)
-    # Must be one of: 'toggle', 'play', 'skip', 'rewind', 'replay', 'none'
+    # Must be one of: 'toggle', 'play', 'skip', 'rewind', 'replay', 'restart', 'replay_if_stopped', 'ignore', 'custom'
+    # 'ignore' does nothing (legacy value 'none' means the same), 'restart' is the same as 'replay'.
+    # 'replay_if_stopped' starts the card again only if playback has stopped. Can be changed in the Web App.
     alias: toggle
   library:
     update_on_startup: true

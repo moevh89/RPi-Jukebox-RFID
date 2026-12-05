@@ -105,6 +105,8 @@ class SpotifyBackend(ExternalPlayerBackend):
         self._device_id: Optional[str] = None
         self._last_status: Dict[str, Any] = {'state': 'stop'}
         self._lost_polls = 0
+        # The content that was started last: (kind, uri). For second swipe detection and restart
+        self._last_content: Optional[Tuple[str, str]] = None
 
     # ------------------------------------------------------------------
     # Setup
@@ -124,6 +126,7 @@ class SpotifyBackend(ExternalPlayerBackend):
             self._sp = sp
             self._device_id = None
             self._lost_polls = 0
+            self._last_content = None
 
     def release(self) -> None:
         """Stop playback and hand control back to MPD, if Spotify is in control. Used before the client is replaced"""
@@ -132,6 +135,7 @@ class SpotifyBackend(ExternalPlayerBackend):
             self._player_ctrl.backend_stopped(self)
         with self._lock:
             self._last_status = {'state': 'stop'}
+            self._last_content = None
 
     def device_visible(self) -> Optional[bool]:
         """Is our librespot device known to Spotify? None, if that cannot be determined (not set up, or error)"""
@@ -193,17 +197,13 @@ class SpotifyBackend(ExternalPlayerBackend):
         if self._sp is None or self._player_ctrl is None:
             logger.error(f"Cannot play '{uri}': Spotify is not set up (enable it and log in)")
             return
-        try:
-            device_id = self._find_device_id()
-            if kind in _CONTEXT_KINDS:
-                self._sp.start_playback(device_id=device_id, context_uri=uri)
-            else:
-                self._sp.start_playback(device_id=device_id, uris=[uri])
-        except Exception as e:
-            self._device_id = None
-            logger.error(f"Could not play '{uri}': {e.__class__.__name__}: {e}")
+        # Second swipe: the same content is already under Spotify's control. Spotify has no 'stopped' state,
+        # a finished or lost session hands control back to MPD (see poll_status), then it is a first swipe
+        if self._is_active() and self._last_content == (kind, uri):
+            if self._player_ctrl.handle_second_swipe(stopped=False):
+                return
+        if not self._start(kind, uri):
             return
-        logger.info(f"Playing {uri} on '{self._device_name}'")
         self._lost_polls = 0
         self._player_ctrl.backend_started(self)
 
@@ -241,11 +241,32 @@ class SpotifyBackend(ExternalPlayerBackend):
             offset += _PLAYLISTS_PAGE_SIZE
         return playlists[:_PLAYLISTS_MAX]
 
+    def _start(self, kind: str, uri: str) -> bool:
+        """Start content on our device and remember it. Returns False (and logs) if that failed"""
+        try:
+            device_id = self._find_device_id()
+            if kind in _CONTEXT_KINDS:
+                self._sp.start_playback(device_id=device_id, context_uri=uri)
+            else:
+                self._sp.start_playback(device_id=device_id, uris=[uri])
+        except Exception as e:
+            self._device_id = None
+            logger.error(f"Could not play '{uri}': {e.__class__.__name__}: {e}")
+            return False
+        logger.info(f"Playing {uri} on '{self._device_name}'")
+        self._last_content = (kind, uri)
+        return True
+
     # ------------------------------------------------------------------
     # ExternalPlayerBackend interface
     # ------------------------------------------------------------------
     def play(self) -> None:
         self._command('start_playback')
+
+    def restart(self) -> None:
+        content = self._last_content
+        if content is not None:
+            self._start(*content)
 
     def stop(self) -> None:
         # Spotify knows no stop, only pause
@@ -333,6 +354,7 @@ class SpotifyBackend(ExternalPlayerBackend):
                 logger.info("Spotify playback no longer on this device. Handing control back to MPD")
                 with self._lock:
                     self._last_status = {'state': 'stop'}
+                    self._last_content = None
                 self._lost_polls = 0
                 self._player_ctrl.backend_stopped(self)
             return

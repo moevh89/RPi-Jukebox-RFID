@@ -115,7 +115,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 
 - [ ] Thread safety for status information / configuration (_in progress_)
 - [ ] Differential status post (_in progress_)
-- [ ] Second swipe option setter via RPC (_in progress_)
+- [x] Second swipe option setter via RPC (`player.ctrl.set_second_swipe`, also in the Web App settings)
 - [ ] Before every music lib update, player should check user rights (not only after start-up)
 
 ### RFID
@@ -139,7 +139,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 - [x] Publish RFID Card ID via PubSub
   - Needs to be thread safe
 - [x] Card reference IF via RPC
-- [x] Second Swipe Options -> must be part of player control (partially broken at the moment)
+- [x] Second Swipe Options -> part of player control, also works for Spotify cards
   - Freely configurable with an RPC call
   - Ignore (nothing)
   - Toggle Pause/Play
@@ -193,7 +193,12 @@ Topics marked _in progress_ are already in the process of implementation by comm
 
 ### Spotify
 
-- [ ] Everything
+- [x] Spotify Connect via librespot, controlled through the Spotify Web API (see [Spotify](../builders/spotify.md))
+- [x] Setup (Client ID, login) in the Web App
+- [x] Cards for tracks, albums and playlists, with playlist picker in the Web App
+- [x] Second swipe
+- [ ] Cover art and title of Spotify content in the Web App player
+- [ ] Tested on real hardware
 
 ### Others
 

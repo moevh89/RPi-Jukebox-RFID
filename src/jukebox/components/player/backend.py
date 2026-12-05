@@ -36,6 +36,10 @@ class ExternalPlayerBackend(ABC):
         """Toggle between pause and play"""
 
     @abstractmethod
+    def restart(self) -> None:
+        """Start the current content again from the beginning (second swipe option 'restart')"""
+
+    @abstractmethod
     def next(self) -> None:
         """Skip to next track"""
 

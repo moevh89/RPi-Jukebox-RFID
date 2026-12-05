@@ -36,6 +36,9 @@ class FakeBackend(ExternalPlayerBackend):
     def toggle(self):
         self.calls.append('toggle')
 
+    def restart(self):
+        self.calls.append('restart')
+
     def next(self):
         self.calls.append('next')
 
