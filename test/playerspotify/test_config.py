@@ -87,6 +87,13 @@ class TestStatus(ConfigTestCase):
             status = self.config.get_status()
         self.assertEqual((status['state'], status['device_found']), ('ready', True))
 
+    def test_client_does_not_retry_by_itself(self):
+        # A retry on a rate limit response (HTTP 429) would sleep for as long as Spotify asks and block the caller
+        self.cfg.data.update(enable=True, client_id='abc')
+        self.config.apply()
+        kwargs = sys.modules['spotipy'].Spotify.call_args.kwargs
+        self.assertEqual((kwargs['retries'], kwargs['status_retries']), (0, 0))
+
     def test_without_player_plugin(self):
         self.cfg.data.update(enable=True, client_id='abc')
         config = SpotifyConfig(self.cfg, self.backend, None)

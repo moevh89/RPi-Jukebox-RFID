@@ -14,7 +14,8 @@ plugs.finalize = lambda f: f
 plugs.atexit = lambda f: f
 
 from components.playerspotify.backend import (  # noqa: E402
-    SpotifyBackend, SpotifyError, map_playback_to_status, parse_spotify_uri, _LOST_POLLS_LIMIT)
+    SpotifyBackend, SpotifyError, SpotifyRateLimited, map_playback_to_status, parse_spotify_uri,
+    retry_after_seconds, _LOST_POLLS_LIMIT)
 
 DEVICE = {'id': 'dev123', 'name': 'Phoniebox'}
 
@@ -358,3 +359,117 @@ class TestSecondSwipe(BackendTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+class RateLimitError(Exception):
+    """Looks like spotipy.SpotifyException"""
+    def __init__(self, retry_after=None):
+        self.http_status = 429
+        self.headers = {} if retry_after is None else {'Retry-After': str(retry_after)}
+
+
+class TestRateLimit(BackendTestCase):
+    def setUp(self):
+        super().setUp()
+        self.clock = FakeClock()
+        self.backend = SpotifyBackend(self.sp, 'Phoniebox', self.player, self.publish, clock=self.clock)
+        self.player.active_backend = self.backend
+
+    def test_retry_after_seconds(self):
+        self.assertEqual(retry_after_seconds(RateLimitError(17)), 17)
+        self.assertEqual(retry_after_seconds(RateLimitError()), 30)
+        self.assertEqual(retry_after_seconds(RateLimitError(0)), 1)
+        error = RateLimitError()
+        error.headers = {'Retry-After': 'soon'}
+        self.assertEqual(retry_after_seconds(error), 30)
+        self.assertIsNone(retry_after_seconds(ValueError('x')))
+        error = RateLimitError()
+        error.http_status = 500
+        self.assertIsNone(retry_after_seconds(error))
+
+    def test_poll_rate_limited_pauses_polling(self):
+        self.sp.current_playback.side_effect = RateLimitError(60)
+        self.backend.poll_status()
+        self.assertEqual(self.sp.current_playback.call_count, 1)
+        self.assertAlmostEqual(self.backend.rate_limit_pause(), 60)
+
+        for _ in range(5):
+            self.backend.poll_status()
+        self.assertEqual(self.sp.current_playback.call_count, 1)
+
+        # The pause does not count as lost playback, control stays with Spotify
+        self.player.backend_stopped.assert_not_called()
+
+    def test_polling_resumes_after_the_pause(self):
+        self.sp.current_playback.side_effect = RateLimitError(60)
+        self.backend.poll_status()
+        self.clock.now += 61
+        self.sp.current_playback.side_effect = None
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        self.assertEqual(self.sp.current_playback.call_count, 2)
+        self.assertEqual(self.backend.rate_limit_pause(), 0)
+        self.publish.assert_called()
+
+    def test_commands_send_no_request_while_paused(self):
+        self.sp.current_playback.side_effect = RateLimitError(60)
+        self.backend.poll_status()
+        self.backend.pause()
+        self.backend.next()
+        self.sp.pause_playback.assert_not_called()
+        self.sp.next_track.assert_not_called()
+        self.sp.devices.assert_not_called()
+
+    def test_play_uri_while_paused_does_not_take_over(self):
+        self.sp.current_playback.side_effect = RateLimitError(60)
+        self.backend.poll_status()
+        self.backend.play_uri('spotify:playlist:abc')
+        self.sp.start_playback.assert_not_called()
+        self.player.backend_started.assert_not_called()
+
+    def test_rate_limited_command_starts_a_pause(self):
+        self.sp.pause_playback.side_effect = RateLimitError(20)
+        self.backend.pause()
+        self.assertAlmostEqual(self.backend.rate_limit_pause(), 20)
+
+    def test_rate_limited_start_starts_a_pause(self):
+        self.sp.start_playback.side_effect = RateLimitError(20)
+        self.backend.play_uri('spotify:playlist:abc')
+        self.assertAlmostEqual(self.backend.rate_limit_pause(), 20)
+        self.player.backend_started.assert_not_called()
+
+    def test_other_errors_start_no_pause(self):
+        self.sp.current_playback.side_effect = ConnectionError('down')
+        self.backend.poll_status()
+        self.assertEqual(self.backend.rate_limit_pause(), 0)
+        self.backend.poll_status()
+        self.assertEqual(self.sp.current_playback.call_count, 2)
+
+    def test_list_playlists_raises_while_paused(self):
+        self.sp.current_user_playlists.side_effect = RateLimitError(40)
+        with self.assertRaises(RateLimitError):
+            self.backend.list_playlists()
+        with self.assertRaises(SpotifyRateLimited):
+            self.backend.list_playlists()
+        self.assertEqual(self.sp.current_user_playlists.call_count, 1)
+
+    def test_device_visible_is_unknown_while_paused(self):
+        self.sp.devices.side_effect = RateLimitError(40)
+        self.assertIsNone(self.backend.device_visible())
+        self.sp.devices.side_effect = None
+        self.assertIsNone(self.backend.device_visible())
+        self.assertEqual(self.sp.devices.call_count, 1)
+
+    def test_new_client_clears_the_pause(self):
+        self.sp.current_playback.side_effect = RateLimitError(60)
+        self.backend.poll_status()
+        self.backend.set_client(self.sp)
+        self.assertEqual(self.backend.rate_limit_pause(), 0)

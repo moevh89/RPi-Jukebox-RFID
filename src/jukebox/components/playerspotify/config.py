@@ -86,7 +86,11 @@ class SpotifyConfig:
                 if not login.has_valid_token(auth_manager):
                     logger.warning("Spotify is enabled, but not logged in")
                     return
-                self._backend.set_client(spotipy.Spotify(auth_manager=auth_manager, requests_timeout=5, retries=1))
+                self._backend.set_client(spotipy.Spotify(
+                    auth_manager=auth_manager, requests_timeout=5,
+                    # No automatic retries: on a rate limit response (HTTP 429) the HTTP library would sleep for the
+                    # whole time Spotify asks for and block the calling thread. The backend pauses instead.
+                    retries=0, status_retries=0))
             except ImportError:
                 logger.error("Python package 'spotipy' is not installed. Spotify support not available")
                 return

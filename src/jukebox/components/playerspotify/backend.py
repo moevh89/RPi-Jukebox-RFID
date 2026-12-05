@@ -7,6 +7,7 @@ content the device shall play and relays transport commands and the playback sta
 import logging
 import re
 import threading
+import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from components.player.backend import ExternalPlayerBackend
@@ -29,8 +30,27 @@ _PLAYLISTS_MAX = 500
 _LOST_POLLS_LIMIT = 3
 
 
+# Pause after a rate limit response (HTTP 429) without a usable Retry-After header, in seconds
+_RATE_LIMIT_DEFAULT_PAUSE = 30
+
+
 class SpotifyError(Exception):
     pass
+
+
+class SpotifyRateLimited(SpotifyError):
+    """Spotify asked us to slow down (HTTP 429). No requests are sent until the pause is over"""
+
+
+def retry_after_seconds(error: Exception) -> Optional[float]:
+    """Pause in seconds requested by a Spotify rate limit error (HTTP 429), None for any other error"""
+    if getattr(error, 'http_status', None) != 429:
+        return None
+    try:
+        pause = float((getattr(error, 'headers', None) or {}).get('Retry-After'))
+    except (TypeError, ValueError):
+        return _RATE_LIMIT_DEFAULT_PAUSE
+    return max(pause, 1.0)
 
 
 def parse_spotify_uri(text: str) -> Tuple[str, str]:
@@ -96,8 +116,11 @@ class SpotifyBackend(ExternalPlayerBackend):
     """
     name = 'spotify'
 
-    def __init__(self, sp, device_name: str, player_ctrl, publish: Callable[[str, Dict[str, Any]], None]):
+    def __init__(self, sp, device_name: str, player_ctrl, publish: Callable[[str, Dict[str, Any]], None],
+                 clock: Callable[[], float] = time.monotonic):
         self._sp = sp
+        self._clock = clock
+        self._pause_until = 0.0
         self._device_name = device_name
         self._player_ctrl = player_ctrl
         self._publish = publish
@@ -127,6 +150,7 @@ class SpotifyBackend(ExternalPlayerBackend):
             self._device_id = None
             self._lost_polls = 0
             self._last_content = None
+            self._pause_until = 0.0
 
     def release(self) -> None:
         """Stop playback and hand control back to MPD, if Spotify is in control. Used before the client is replaced"""
@@ -139,13 +163,33 @@ class SpotifyBackend(ExternalPlayerBackend):
 
     def device_visible(self) -> Optional[bool]:
         """Is our librespot device known to Spotify? None, if that cannot be determined (not set up, or error)"""
-        if self._sp is None:
+        if self._sp is None or self.rate_limit_pause() > 0:
             return None
         try:
             return any(d.get('name') == self._device_name for d in self._sp.devices().get('devices', []))
         except Exception as e:
+            self._note_error(e)
             logger.error(f"Could not read Spotify devices: {e.__class__.__name__}: {e}")
             return None
+
+    # ------------------------------------------------------------------
+    # Rate limit
+    # ------------------------------------------------------------------
+    def rate_limit_pause(self) -> float:
+        """Seconds left until requests are allowed again after Spotify rate limited us, 0 if there is no pause"""
+        return max(0.0, self._pause_until - self._clock())
+
+    def _note_error(self, error: Exception) -> None:
+        """If the error is a rate limit response, stop sending requests for the time Spotify asked for"""
+        pause = retry_after_seconds(error)
+        if pause is not None:
+            self._pause_until = self._clock() + pause
+            logger.warning(f"Spotify rate limit reached. No requests for {pause:.0f} s")
+
+    def _check_rate_limit(self) -> None:
+        pause = self.rate_limit_pause()
+        if pause > 0:
+            raise SpotifyRateLimited(f"Spotify rate limit reached, try again in {pause:.0f} s")
 
     # ------------------------------------------------------------------
     # Helpers
@@ -155,6 +199,7 @@ class SpotifyBackend(ExternalPlayerBackend):
         with self._lock:
             if self._sp is None:
                 raise SpotifyError("Spotify is not set up (enable it and log in)")
+            self._check_rate_limit()
             if self._device_id is not None:
                 return self._device_id
             devices = self._sp.devices().get('devices', [])
@@ -176,6 +221,7 @@ class SpotifyBackend(ExternalPlayerBackend):
         try:
             return getattr(self._sp, method)(*args, device_id=self._find_device_id(), **kwargs)
         except Exception as e:
+            self._note_error(e)
             self._device_id = None
             logger.error(f"Spotify command failed: {e.__class__.__name__}: {e}")
             return None
@@ -219,10 +265,15 @@ class SpotifyBackend(ExternalPlayerBackend):
         """
         if self._sp is None:
             raise SpotifyError("Spotify is not set up (enable it and log in)")
+        self._check_rate_limit()
         playlists: List[Dict[str, Any]] = []
         offset = 0
         while len(playlists) < _PLAYLISTS_MAX:
-            page = self._sp.current_user_playlists(limit=_PLAYLISTS_PAGE_SIZE, offset=offset)
+            try:
+                page = self._sp.current_user_playlists(limit=_PLAYLISTS_PAGE_SIZE, offset=offset)
+            except Exception as e:
+                self._note_error(e)
+                raise
             for item in page.get('items') or []:
                 if not item or not item.get('uri'):  # Spotify may return empty entries
                     continue
@@ -250,6 +301,7 @@ class SpotifyBackend(ExternalPlayerBackend):
             else:
                 self._sp.start_playback(device_id=device_id, uris=[uri])
         except Exception as e:
+            self._note_error(e)
             self._device_id = None
             logger.error(f"Could not play '{uri}': {e.__class__.__name__}: {e}")
             return False
@@ -339,11 +391,12 @@ class SpotifyBackend(ExternalPlayerBackend):
         Does nothing while MPD is in control. If our device stops being the playback device (e.g. someone switched to
         a phone, or Spotify closed the idle session), control is handed back to MPD.
         """
-        if self._sp is None or not self._is_active():
+        if self._sp is None or not self._is_active() or self.rate_limit_pause() > 0:
             return
         try:
             playback = self._sp.current_playback()
         except Exception as e:
+            self._note_error(e)
             logger.error(f"Could not read Spotify playback status: {e.__class__.__name__}: {e}")
             return
 
