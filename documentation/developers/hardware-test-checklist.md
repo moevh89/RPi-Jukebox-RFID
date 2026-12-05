@@ -1,0 +1,79 @@
+# Hardware test checklist: Spotify, second swipe, timers, folder settings
+
+Branch: `ccr-c0127192-k3tnvf-v3` of the fork `moevh89/RPi-Jukebox-RFID`.
+Everything below was covered by automated tests with mocks only. Nothing has run on a real Raspberry Pi yet.
+Note down what does not work, with the output of `journalctl --user -u jukebox-daemon -n 100` (or the log you use).
+
+## 0. Install
+
+New installation from the fork branch (Raspberry Pi OS, see the installation documentation):
+
+```bash
+cd; GIT_USER='moevh89' GIT_BRANCH='ccr-c0127192-k3tnvf-v3' bash <(wget -qO- https://raw.githubusercontent.com/moevh89/RPi-Jukebox-RFID/ccr-c0127192-k3tnvf-v3/installation/install-jukebox.sh)
+```
+
+- Answer **yes** to Spotify support.
+- For a fork the installer asks **Do you want to build the Web App?** Answer yes. The pre-built Web App of the official
+  repository does not contain the new settings pages. If the build fails, run
+  `cd ~/RPi-Jukebox-RFID/src/webapp && ./run_rebuild.sh -u`.
+
+Existing installation: update the files, then add the line `spotify: playerspotify` below `player: playermpd` in the
+`modules: named:` section of `shared/settings/jukebox.yaml`, install `spotipy` in the Jukebox's Python environment,
+set up librespot (see `documentation/builders/spotify.md`) and rebuild the Web App.
+
+## 1. Spotify setup (see `documentation/builders/spotify.md`)
+
+- [ ] `systemctl --user status librespot` is active
+- [ ] Pairing code from `journalctl --user -u librespot` accepted at spotify.com/pair
+- [ ] Web App, Settings, Spotify: enable, enter Client ID, log in, paste the redirected address
+- [ ] The card shows **Ready**, and **device found** is yes. If not: write down what it shows
+- [ ] Settings page: Spotify card and all other cards render correctly on the phone
+
+## 2. Spotify with cards
+
+- [ ] Cards, new card, action **Spotify**, **Select playlist** lists your playlists
+- [ ] Assign a playlist to a card. Swipe it: playlist plays on the box
+- [ ] Web App player shows title, artist and **cover**
+- [ ] Pause, next, previous, seek, volume in the Web App act on Spotify
+- [ ] A card with an album link or a track link plays
+- [ ] A card for a local folder: Spotify stops, local music plays
+
+## 3. Play from the Spotify app
+
+- [ ] Spotify app, Devices, choose the Jukebox, play something
+- [ ] Within about 5 s the Web App shows the track. Local music (if playing) is paused
+- [ ] Pause and next in the Web App act on Spotify
+- [ ] Spotify paused in the app: the Jukebox does not grab control
+
+## 4. Second swipe (Settings, Second swipe)
+
+For both a local folder card and a Spotify card, try each option and swipe the same card twice:
+
+- [ ] Start again: starts from the beginning
+- [ ] Pause/play: toggles
+- [ ] Next track: skips
+- [ ] Do nothing: nothing happens, also when playback has stopped
+- [ ] Only start if stopped: nothing while playing or paused, starts again after stop
+- [ ] The choice survives a restart of the Jukebox
+
+## 5. Timers (Settings, Timers)
+
+- [ ] Set the shutdown timer to a time, cancel it, open **Set** again: the time is preselected
+- [ ] Same after a restart of the Jukebox
+- [ ] Same for the stop-player timer and the volume fade-out timer
+- [ ] A short timer (e.g. 2 min stop-player) really stops the player
+
+## 6. Folder settings (Library, folders, tune icon next to a folder)
+
+- [ ] The dialog opens and shows four switches. Opening does not start the folder
+- [ ] **Shuffle** on, start the folder (from the list and by card): random order. Off: in order
+- [ ] **Repeat playlist** on: after the last song it starts again. **Repeat song**: the same song repeats
+- [ ] **Resume** on: play into the 3rd song, pause or stop, start the folder again (also by card): continues there
+- [ ] Resume, then pull the power (no shutdown) after 1 minute of playing: after boot, starting the folder continues
+  within about 30 s of where it was
+- [ ] Resume, let the folder play to its end, start it again: begins with the first song
+- [ ] A folder with all switches off: starting it switches shuffle and repeat off, also if turned on before in the player
+
+## Not covered
+
+Raspberry Pi 1 / Zero 1 (ARMv6): Spotify is not supported there.
