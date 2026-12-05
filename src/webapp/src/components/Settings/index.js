@@ -4,6 +4,7 @@ import { Grid } from '@mui/material';
 
 import SettingsAudio from './audio/index';
 import SettingsAutoHotspot from './autohotspot';
+import SettingsBluetooth from './bluetooth';
 import SettingsGeneral from './general';
 import SettingsSecondSwipe from './secondswipe';
 import SettingsSpotify from './spotify';
@@ -41,6 +42,9 @@ const Settings = () => {
       </Grid>
       <Grid item>
         <SystemControls />
+      </Grid>
+      <Grid item>
+        <SettingsBluetooth />
       </Grid>
       <Grid item>
         <SettingsSpotify />

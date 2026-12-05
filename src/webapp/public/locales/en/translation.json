@@ -311,6 +311,14 @@
         "cancel": "Cancel"
       }
     },
+    "bluetooth": {
+      "title": "Bluetooth",
+      "description": "Use the box as Bluetooth speaker. Pair a phone, then music from the phone plays on the box and the buttons control it.",
+      "start": "Start pairing mode",
+      "stop": "Stop pairing mode",
+      "active": "Pairing mode on. Select this box in the Bluetooth settings of your phone. {{seconds}} s left.",
+      "unavailable": "Bluetooth control is not available on this box. {{error}}"
+    },
     "secondswipe": {
       "title": "Second Swipe",
       "description": "Second action after the same card swiped again",

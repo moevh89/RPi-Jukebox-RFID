@@ -19,6 +19,8 @@ ruamel.yaml
 requests
 # For Spotify support (Spotify Web API)
 spotipy
+# For Bluetooth player control (talks to BlueZ via D-Bus, pure Python)
+jeepney
 # For the publisher event reactor loop:
 tornado
 

@@ -74,6 +74,18 @@ For both a local folder card and a Spotify card, try each option and swipe the s
 - [ ] Resume, let the folder play to its end, start it again: begins with the first song
 - [ ] A folder with all switches off: starting it switches shuffle and repeat off, also if turned on before in the player
 
+## 7. Bluetooth speaker (Settings, Bluetooth)
+
+- [ ] `systemctl is-active bluetooth` is `active` and `pip show jeepney` works in the Jukebox's virtual environment
+- [ ] **Start pairing mode** shows the countdown. The box is visible on the phone and pairs without a PIN
+- [ ] After the countdown (or **Stop pairing mode**) the box is no longer visible and a second phone cannot pair
+- [ ] Music from the phone plays on the box. The player shows title and artist
+- [ ] GPIO buttons play, pause, next and previous act on the phone. The volume buttons change the loudness
+- [ ] Play a folder by card while the phone plays: the phone pauses, MPD plays, the phone does not take over again
+- [ ] Press play on the phone while MPD plays: MPD pauses, the buttons control the phone
+- [ ] Switch off Bluetooth on the phone: after a few seconds the buttons control MPD again
+- [ ] After a reboot of the box the paired phone connects by itself
+
 ## Not covered
 
 Raspberry Pi 1 / Zero 1 (ARMv6): Spotify is not supported there.

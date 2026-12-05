@@ -1,0 +1,56 @@
+# Bluetooth speaker: play music from your phone
+
+The Jukebox can act as a Bluetooth speaker. You pair a phone once, then music from any app on the phone (Spotify,
+YouTube Music, a podcast app, ...) plays on the box. This is the way to play Spotify if Spotify Connect (see
+[Spotify](./spotify.md)) does not work for you.
+
+The audio itself reaches the speakers through PulseAudio. The plugin `playerbluetooth` adds the control: as soon as
+the phone starts playing, the Jukebox takes over, which means
+
+- play, pause, next and previous from GPIO buttons, RFID cards or the Web App act on the **phone** (via AVRCP),
+- shuffle and repeat are passed on to the phone, if its player supports them,
+- title and artist show up in the player of the Web App,
+- MPD pauses, so the two do not play at once. Starting a folder by card pauses the phone again.
+
+Volume always acts on the Jukebox's audio output, it does not change the volume of the phone.
+
+## Requirements
+
+- A Bluetooth adapter and the Bluetooth service (`bluetooth.service`). The installer option *disable Bluetooth*
+  (`DISABLE_BLUETOOTH`) switches both off to save boot time. To switch them on again:
+
+  ```bash
+  sudo systemctl enable --now hciuart
+  sudo systemctl enable --now bluetooth
+  ```
+
+  (`hciuart` only exists on Raspberry Pis with the on-board adapter.)
+- The Python package `jeepney` (part of `requirements.txt`).
+- `bluetooth: playerbluetooth` in the `modules` section of `shared/settings/jukebox.yaml` (the default
+  configuration has it, older configuration files need the line added after the `spotify` line).
+
+## Pairing a phone
+
+In the Web App open **Settings** and press **Start pairing mode**. For three minutes the Jukebox is visible and
+accepts a pairing request; then everything is switched off again, nobody can pair outside of this time. Select the
+box in the Bluetooth settings of the phone and confirm. The phone is marked as trusted, so it connects on its own
+later.
+
+The same from the command line: `bluetooth.pairing.start_pairing` (optional argument `timeout` in seconds, 10 to 600),
+`bluetooth.pairing.stop_pairing` and `bluetooth.pairing.pairing_status`.
+
+## Configuration
+
+```yaml
+playerbluetooth:
+  enable: true
+  status_poll_interval: 1.0
+```
+
+## Limits
+
+- Seeking is not possible (AVRCP has no seek command).
+- *Second swipe: restart* sends "previous" to the phone, which restarts the song (or goes back one song).
+- Whether title, artist and shuffle/repeat arrive depends on the phone's player.
+- Several phones: the first one that plays is followed.
+- The adapter of the Raspberry Pi 3 shares its antenna with WLAN. Under load the sound can stutter.

@@ -330,6 +330,23 @@ const commands = {
     method: 'logout',
   },
 
+  // Bluetooth (phone streams music to the box)
+  bluetoothPairingStatus: {
+    _package: 'bluetooth',
+    plugin: 'pairing',
+    method: 'pairing_status',
+  },
+  bluetoothStartPairing: {
+    _package: 'bluetooth',
+    plugin: 'pairing',
+    method: 'start_pairing',
+  },
+  bluetoothStopPairing: {
+    _package: 'bluetooth',
+    plugin: 'pairing',
+    method: 'stop_pairing',
+  },
+
   // Misc
   getAppSettings: {
     _package: 'misc',

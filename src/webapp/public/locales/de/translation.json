@@ -311,6 +311,14 @@
         "cancel": "Abbrechen"
       }
     },
+    "bluetooth": {
+      "title": "Bluetooth",
+      "description": "Die Box als Bluetooth-Lautsprecher nutzen. Ein Handy koppeln, dann spielt dessen Musik auf der Box und die Tasten steuern sie.",
+      "start": "Kopplungsmodus starten",
+      "stop": "Kopplungsmodus beenden",
+      "active": "Kopplungsmodus an. Wähle diese Box in den Bluetooth-Einstellungen deines Handys aus. Noch {{seconds}} s.",
+      "unavailable": "Die Bluetooth-Steuerung ist auf dieser Box nicht verfügbar. {{error}}"
+    },
     "secondswipe": {
       "title": "Erneute Aktivierung (Second Swipe)",
       "description": "Aktion, wenn dieselbe Karte ein weiteres Mal aktiviert wird",
