@@ -256,6 +256,11 @@ class PlayerMPD:
         self.nvm.save_all()
         return self.status_thread.timer_thread
 
+    @property
+    def active_backend(self) -> Optional[ExternalPlayerBackend]:
+        """The external backend currently in control of playback, or None if MPD is in control"""
+        return self._backend
+
     def register_backend(self, backend: ExternalPlayerBackend):
         """Make an external player backend known. It does not take over playback until :meth:`backend_started`"""
         self._registered_backends[backend.name] = backend

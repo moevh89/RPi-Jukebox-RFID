@@ -1,0 +1,194 @@
+""" Tests for the Spotify player backend (Web API mocked)
+"""
+import sys
+import unittest
+from unittest.mock import MagicMock
+
+# zmq is hard to install for CI (see issue #2050): mock the publisher
+sys.modules['jukebox.publishing'] = MagicMock()
+
+import jukebox.plugs as plugs  # noqa: E402
+
+# Do not try to register the plugin package on import
+plugs.finalize = lambda f: f
+plugs.atexit = lambda f: f
+
+from components.playerspotify.backend import (  # noqa: E402
+    SpotifyBackend, map_playback_to_status, parse_spotify_uri, _LOST_POLLS_LIMIT)
+
+DEVICE = {'id': 'dev123', 'name': 'Phoniebox'}
+
+
+def playback(is_playing=True, device='Phoniebox', shuffle=False, repeat='off'):
+    return {
+        'is_playing': is_playing, 'progress_ms': 12500, 'shuffle_state': shuffle, 'repeat_state': repeat,
+        'device': {'name': device},
+        'item': {'name': 'Song', 'uri': 'spotify:track:abc', 'id': 'abc', 'duration_ms': 200000,
+                 'artists': [{'name': 'A'}, {'name': 'B'}],
+                 'album': {'name': 'Album', 'images': [{'url': 'http://cover'}]}},
+    }
+
+
+class TestUriParsing(unittest.TestCase):
+    def test_uri(self):
+        self.assertEqual(parse_spotify_uri('spotify:playlist:37i9dQZF1DX'), ('playlist', 'spotify:playlist:37i9dQZF1DX'))
+
+    def test_url(self):
+        self.assertEqual(parse_spotify_uri('https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy?si=xyz'),
+                         ('album', 'spotify:album:4aawyAB9vmqN3uQ7FjRGTy'))
+        self.assertEqual(parse_spotify_uri('https://open.spotify.com/intl-de/track/abc123')[0], 'track')
+
+    def test_invalid(self):
+        for text in ['', None, 'spotify:user:foo', 'http://example.com/album/abc', 'folder/name']:
+            with self.assertRaises(ValueError):
+                parse_spotify_uri(text)
+
+
+class TestStatusMapping(unittest.TestCase):
+    def test_none_is_stop(self):
+        self.assertEqual(map_playback_to_status(None), {'state': 'stop'})
+
+    def test_mapping(self):
+        s = map_playback_to_status(playback(shuffle=True, repeat='track'))
+        self.assertEqual((s['state'], s['title'], s['artist'], s['album']), ('play', 'Song', 'A, B', 'Album'))
+        self.assertEqual((s['elapsed'], s['duration']), (12.5, 200.0))
+        self.assertEqual((s['random'], s['repeat'], s['single']), ('1', '1', '1'))
+        self.assertEqual(s['coverart'], 'http://cover')
+        self.assertEqual(map_playback_to_status(playback(is_playing=False))['state'], 'pause')
+
+    def test_repeat_context_is_not_single(self):
+        s = map_playback_to_status(playback(repeat='context'))
+        self.assertEqual((s['repeat'], s['single']), ('1', '0'))
+
+
+class BackendTestCase(unittest.TestCase):
+    def setUp(self):
+        self.sp = MagicMock()
+        self.sp.devices.return_value = {'devices': [{'id': 'other', 'name': 'Phone'}, DEVICE]}
+        self.player = MagicMock()
+        self.publish = MagicMock()
+        self.backend = SpotifyBackend(self.sp, 'Phoniebox', self.player, self.publish)
+        self.player.active_backend = self.backend
+
+
+class TestControl(BackendTestCase):
+    def test_play_playlist_as_context_and_take_over(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.sp.start_playback.assert_called_once_with(device_id='dev123', context_uri='spotify:playlist:abc')
+        self.player.backend_started.assert_called_once_with(self.backend)
+
+    def test_play_track_as_single_uri(self):
+        self.backend.play_uri('https://open.spotify.com/track/abc')
+        self.sp.start_playback.assert_called_once_with(device_id='dev123', uris=['spotify:track:abc'])
+
+    def test_play_failure_does_not_take_over(self):
+        self.sp.start_playback.side_effect = RuntimeError('boom')
+        self.backend.play_uri('spotify:album:abc')
+        self.player.backend_started.assert_not_called()
+
+    def test_device_not_found(self):
+        self.sp.devices.return_value = {'devices': [{'id': 'other', 'name': 'Phone'}]}
+        self.backend.play_uri('spotify:album:abc')
+        self.sp.start_playback.assert_not_called()
+        self.player.backend_started.assert_not_called()
+
+    def test_invalid_uri_raises(self):
+        with self.assertRaises(ValueError):
+            self.backend.play_uri('some/folder')
+
+    def test_device_id_cached_and_reset_on_error(self):
+        self.backend.next()
+        self.backend.prev()
+        self.assertEqual(self.sp.devices.call_count, 1)
+        self.sp.next_track.side_effect = RuntimeError('device gone')
+        self.backend.next()
+        self.backend.prev()
+        self.assertEqual(self.sp.devices.call_count, 2)
+
+    def test_transport(self):
+        b = self.backend
+        b.next()
+        b.prev()
+        b.seek(12.5)
+        b.pause(1)
+        b.pause(0)
+        b.stop()
+        self.sp.next_track.assert_called_once_with(device_id='dev123')
+        self.sp.previous_track.assert_called_once_with(device_id='dev123')
+        self.sp.seek_track.assert_called_once_with(12500, device_id='dev123')
+        self.assertEqual(self.sp.pause_playback.call_count, 2)
+        self.sp.start_playback.assert_called_once_with(device_id='dev123')
+
+    def test_toggle_uses_last_status(self):
+        self.backend._last_status = {'state': 'play'}
+        self.backend.toggle()
+        self.sp.pause_playback.assert_called_once()
+        self.backend._last_status = {'state': 'pause'}
+        self.backend.toggle()
+        self.sp.start_playback.assert_called_once()
+
+    def test_shuffle(self):
+        self.backend.shuffle('enable')
+        self.sp.shuffle.assert_called_with(True, device_id='dev123')
+        self.backend._last_status = {'random': '1'}
+        self.backend.shuffle('toggle')
+        self.sp.shuffle.assert_called_with(False, device_id='dev123')
+        self.sp.shuffle.reset_mock()
+        self.backend.shuffle('nonsense')
+        self.sp.shuffle.assert_not_called()
+
+    def test_repeat_toggle_cycle(self):
+        cycle = [({'repeat': '0', 'single': '0'}, 'context'),
+                 ({'repeat': '1', 'single': '0'}, 'track'),
+                 ({'repeat': '1', 'single': '1'}, 'off')]
+        for status, expected in cycle:
+            self.backend._last_status = status
+            self.backend.repeat('toggle')
+            self.sp.repeat.assert_called_with(expected, device_id='dev123')
+        self.backend.repeat('disable')
+        self.sp.repeat.assert_called_with('off', device_id='dev123')
+
+
+class TestPolling(BackendTestCase):
+    def test_publishes_status_while_active(self):
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        topic, payload = self.publish.call_args[0]
+        self.assertEqual((topic, payload['title']), ('playerstatus', 'Song'))
+        self.assertEqual(self.backend.playerstatus()['state'], 'play')
+
+    def test_inactive_does_not_call_api(self):
+        self.player.active_backend = None
+        self.backend.poll_status()
+        self.sp.current_playback.assert_not_called()
+        self.publish.assert_not_called()
+
+    def test_api_error_keeps_control(self):
+        self.sp.current_playback.side_effect = RuntimeError('network')
+        for _ in range(_LOST_POLLS_LIMIT + 1):
+            self.backend.poll_status()
+        self.player.backend_stopped.assert_not_called()
+
+    def test_hands_back_control_after_repeated_loss(self):
+        self.sp.current_playback.return_value = None
+        for _ in range(_LOST_POLLS_LIMIT - 1):
+            self.backend.poll_status()
+        self.player.backend_stopped.assert_not_called()
+        self.backend.poll_status()
+        self.player.backend_stopped.assert_called_once_with(self.backend)
+        self.publish.assert_not_called()
+
+    def test_other_device_counts_as_lost_and_recovers(self):
+        self.sp.current_playback.return_value = playback(device='Phone')
+        self.backend.poll_status()
+        self.backend.poll_status()
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        for _ in range(_LOST_POLLS_LIMIT - 1):
+            self.sp.current_playback.return_value = playback(device='Phone')
+            self.backend.poll_status()
+        self.player.backend_stopped.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

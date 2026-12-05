@@ -1,0 +1,259 @@
+"""
+Spotify backend: Spotify Connect (librespot as playback device) controlled through the Spotify Web API
+
+librespot is the playback device on the Jukebox. This module does not play audio, it tells Spotify via Web API which
+content the device shall play and relays transport commands and the playback status.
+"""
+import logging
+import re
+import threading
+from typing import Any, Callable, Dict, Optional, Tuple
+
+from components.player.backend import ExternalPlayerBackend
+import jukebox.plugs as plugs
+
+logger = logging.getLogger('jb.playerspotify')
+
+_URI_RE = re.compile(r'^spotify:(track|album|playlist|artist|show|episode):([A-Za-z0-9]+)$')
+_URL_RE = re.compile(r'^https?://open\.spotify\.com/(?:intl-[a-z]+/)?'
+                     r'(track|album|playlist|artist|show|episode)/([A-Za-z0-9]+)')
+
+# Kinds that are started as a context (list of tracks), all others are started as single item
+_CONTEXT_KINDS = ('album', 'playlist', 'artist', 'show')
+
+# Number of consecutive polls without our device playing before control is handed back to MPD
+_LOST_POLLS_LIMIT = 3
+
+
+class SpotifyError(Exception):
+    pass
+
+
+def parse_spotify_uri(text: str) -> Tuple[str, str]:
+    """
+    Accept a Spotify URI (``spotify:playlist:<id>``) or an open.spotify.com URL
+
+    :return: Tuple of (kind, normalized URI)
+    :raises ValueError: If ``text`` is neither
+    """
+    text = (text or '').strip()
+    for regex in (_URI_RE, _URL_RE):
+        match = regex.match(text)
+        if match:
+            kind, item_id = match.groups()
+            return kind, f"spotify:{kind}:{item_id}"
+    raise ValueError(f"Not a Spotify URI or URL: '{text}'")
+
+
+def map_playback_to_status(playback: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Convert a Spotify Web API playback object into a status dict using the MPD keys the WebUI understands
+
+    Time values are in seconds, flags are the strings '0' / '1' as with MPD.
+    """
+    if not playback:
+        return {'state': 'stop'}
+    item = playback.get('item') or {}
+    if item.get('artists'):
+        artist = ', '.join(a.get('name', '') for a in item['artists'])
+    else:
+        artist = (item.get('show') or {}).get('publisher') or (item.get('show') or {}).get('name', '')
+    album = item.get('album') or item.get('show') or {}
+    images = album.get('images') or []
+    repeat_state = playback.get('repeat_state', 'off')
+    status = {
+        'state': 'play' if playback.get('is_playing') else 'pause',
+        'elapsed': (playback.get('progress_ms') or 0) / 1000,
+        'duration': (item.get('duration_ms') or 0) / 1000,
+        'title': item.get('name', ''),
+        'artist': artist,
+        'album': album.get('name', ''),
+        'file': item.get('uri', ''),
+        'songid': item.get('id', ''),
+        'random': '1' if playback.get('shuffle_state') else '0',
+        'repeat': '1' if repeat_state in ('context', 'track') else '0',
+        'single': '1' if repeat_state == 'track' else '0',
+        'source': 'spotify',
+    }
+    if images:
+        status['coverart'] = images[0].get('url', '')
+    return status
+
+
+class SpotifyBackend(ExternalPlayerBackend):
+    """
+    External player backend for Spotify
+
+    :param sp: A ``spotipy.Spotify`` instance (or compatible)
+    :param device_name: Name of the librespot device as shown in Spotify Connect
+    :param player_ctrl: The MPD player plugin (``player.ctrl``) that hands over control to this backend
+    :param publish: Function ``publish(topic, payload)`` for status publishing
+    """
+    name = 'spotify'
+
+    def __init__(self, sp, device_name: str, player_ctrl, publish: Callable[[str, Dict[str, Any]], None]):
+        self._sp = sp
+        self._device_name = device_name
+        self._player_ctrl = player_ctrl
+        self._publish = publish
+        self._lock = threading.RLock()
+        self._device_id: Optional[str] = None
+        self._last_status: Dict[str, Any] = {'state': 'stop'}
+        self._lost_polls = 0
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+    def _find_device_id(self) -> str:
+        """Look up the id of our librespot device. Ids change when librespot restarts, so cache only until failure"""
+        with self._lock:
+            if self._device_id is not None:
+                return self._device_id
+            devices = self._sp.devices().get('devices', [])
+            for device in devices:
+                if device.get('name') == self._device_name:
+                    self._device_id = device['id']
+                    logger.debug(f"Found Spotify device '{self._device_name}'")
+                    return self._device_id
+        known = [d.get('name') for d in devices]
+        raise SpotifyError(f"Spotify device '{self._device_name}' not found (available: {known}). "
+                           f"Is librespot running and is it using that name?")
+
+    def _command(self, func: Callable, *args, **kwargs):
+        """Run a Web API command on our device. Errors are logged and swallowed, the device id is re-resolved next time"""
+        try:
+            return func(*args, device_id=self._find_device_id(), **kwargs)
+        except Exception as e:
+            self._device_id = None
+            logger.error(f"Spotify command failed: {e.__class__.__name__}: {e}")
+            return None
+
+    def _is_active(self) -> bool:
+        return getattr(self._player_ctrl, 'active_backend', None) is self
+
+    # ------------------------------------------------------------------
+    # RPC: start content
+    # ------------------------------------------------------------------
+    @plugs.tag
+    def play_uri(self, uri: str) -> None:
+        """
+        Play a Spotify album, playlist, artist, show, track or episode on the Jukebox
+
+        :param uri: Spotify URI (``spotify:playlist:...``) or open.spotify.com URL
+        """
+        kind, uri = parse_spotify_uri(uri)
+        try:
+            device_id = self._find_device_id()
+            if kind in _CONTEXT_KINDS:
+                self._sp.start_playback(device_id=device_id, context_uri=uri)
+            else:
+                self._sp.start_playback(device_id=device_id, uris=[uri])
+        except Exception as e:
+            self._device_id = None
+            logger.error(f"Could not play '{uri}': {e.__class__.__name__}: {e}")
+            return
+        logger.info(f"Playing {uri} on '{self._device_name}'")
+        self._lost_polls = 0
+        self._player_ctrl.backend_started(self)
+
+    # ------------------------------------------------------------------
+    # ExternalPlayerBackend interface
+    # ------------------------------------------------------------------
+    def play(self) -> None:
+        self._command(self._sp.start_playback)
+
+    def stop(self) -> None:
+        # Spotify knows no stop, only pause
+        self._command(self._sp.pause_playback)
+
+    def pause(self, state: int = 1) -> None:
+        if state:
+            self._command(self._sp.pause_playback)
+        else:
+            self._command(self._sp.start_playback)
+
+    def toggle(self) -> None:
+        if self._last_status.get('state') == 'play':
+            self._command(self._sp.pause_playback)
+        else:
+            self._command(self._sp.start_playback)
+
+    def next(self) -> None:
+        self._command(self._sp.next_track)
+
+    def prev(self) -> None:
+        self._command(self._sp.previous_track)
+
+    def seek(self, new_time: Any) -> None:
+        self._command(self._sp.seek_track, int(float(new_time) * 1000))
+
+    def shuffle(self, option: str = 'toggle') -> None:
+        if option == 'toggle':
+            state = self._last_status.get('random') != '1'
+        elif option == 'enable':
+            state = True
+        elif option == 'disable':
+            state = False
+        else:
+            logger.error(f"'{option}' does not exist for 'shuffle'")
+            return
+        self._command(self._sp.shuffle, state)
+
+    def repeat(self, option: str = 'toggle') -> None:
+        # Same options as PlayerMPD.repeat. Spotify: 'off' -> 'context' (repeat all) -> 'track' (repeat single)
+        repeat_on = self._last_status.get('repeat') == '1'
+        single_on = self._last_status.get('single') == '1'
+        if option == 'toggle':
+            mode = 'context' if not repeat_on else ('track' if not single_on else 'off')
+        elif option == 'toggle_repeat':
+            mode = 'off' if repeat_on else 'context'
+        elif option == 'toggle_repeat_single':
+            mode = 'off' if single_on else 'track'
+        elif option == 'enable_repeat':
+            mode = 'context'
+        elif option == 'enable_repeat_single':
+            mode = 'track'
+        elif option == 'disable':
+            mode = 'off'
+        else:
+            logger.error(f"'{option}' does not exist for 'repeat'")
+            return
+        self._command(self._sp.repeat, mode)
+
+    def playerstatus(self) -> Dict[str, Any]:
+        return self._last_status
+
+    # ------------------------------------------------------------------
+    # Status polling
+    # ------------------------------------------------------------------
+    def poll_status(self) -> None:
+        """
+        Fetch the playback status and publish it. Called periodically by a timer.
+
+        Does nothing while MPD is in control. If our device stops being the playback device (e.g. someone switched to
+        a phone, or Spotify closed the idle session), control is handed back to MPD.
+        """
+        if not self._is_active():
+            return
+        try:
+            playback = self._sp.current_playback()
+        except Exception as e:
+            logger.error(f"Could not read Spotify playback status: {e.__class__.__name__}: {e}")
+            return
+
+        device_name = ((playback or {}).get('device') or {}).get('name')
+        if playback is None or device_name != self._device_name:
+            self._lost_polls += 1
+            if self._lost_polls >= _LOST_POLLS_LIMIT:
+                logger.info("Spotify playback no longer on this device. Handing control back to MPD")
+                with self._lock:
+                    self._last_status = {'state': 'stop'}
+                self._lost_polls = 0
+                self._player_ctrl.backend_stopped(self)
+            return
+
+        self._lost_polls = 0
+        status = map_playback_to_status(playback)
+        with self._lock:
+            self._last_status = status
+        self._publish('playerstatus', status)

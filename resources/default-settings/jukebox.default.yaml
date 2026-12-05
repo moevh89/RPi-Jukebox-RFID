@@ -12,6 +12,7 @@ modules:
     jingle.alsawave: jingle.alsawave
     jingle.jinglemp3: jingle.jinglemp3
     player: playermpd
+    spotify: playerspotify
     cards: rfid.cards
     rfid: rfid.reader
     timers: timers
@@ -93,6 +94,19 @@ playermpd:
   stopped_prev_action: prev
   # Must be one of: 'none', 'next', 'rewind':
   stopped_next_action: next
+playerspotify:
+  # Spotify support via Spotify Connect (librespot) and the Spotify Web API. Requires Spotify Premium.
+  # Needs an app registered at https://developer.spotify.com/dashboard
+  # (Redirect URI as below, API: Web API) and a one-time login to create the token file
+  enable: false
+  # Client ID of your Spotify app (not a secret, the Client Secret is not needed)
+  client_id: ''
+  redirect_uri: http://127.0.0.1:8888/callback
+  token_cache: ../../shared/settings/spotify_token.json
+  # Must be identical to the name librespot is started with (--name)
+  device_name: Phoniebox
+  # Seconds between status requests to Spotify while Spotify is playing
+  status_poll_interval: 2.0
 rpc:
   tcp_port: 5555
   websocket_port: 5556
