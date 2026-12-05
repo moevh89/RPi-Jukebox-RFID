@@ -14,7 +14,7 @@ import request from '../../utils/request';
 
 const Player = () => {
   const { state: { playerstatus } } = useContext(PlayerContext);
-  const { file } = playerstatus || {};
+  const { file, coverart } = playerstatus || {};
 
   const [coverImage, setCoverImage] = useState(undefined);
   const [backgroundImage, setBackgroundImage] = useState('none');
@@ -25,22 +25,32 @@ const Player = () => {
 
   const { show_covers } = settings;
 
+  const showCover = (url) => {
+    setCoverImage(url);
+    setBackgroundImage([
+      'linear-gradient(to bottom, rgba(18, 18, 18, 0.5), rgba(18, 18, 18, 1))',
+      `url(${url})`
+    ].join(','));
+  };
+
   useEffect(() => {
     const getCoverArt = async () => {
       const { result } = await request('getSingleCoverArt', { song_url: file });
       if (result) {
-        setCoverImage(`/cover-cache/${result}`);
-        setBackgroundImage([
-          'linear-gradient(to bottom, rgba(18, 18, 18, 0.5), rgba(18, 18, 18, 1))',
-          `url(/cover-cache/${result})`
-        ].join(','));
+        showCover(`/cover-cache/${result}`);
       };
     }
 
-    if (file && show_covers) {
+    if (!show_covers) {
+      return;
+    }
+    if (coverart) {
+      // Content from Spotify: the status carries the URL of the cover image
+      showCover(coverart);
+    } else if (file) {
       getCoverArt();
     }
-  }, [file]);
+  }, [file, coverart]);
 
   return (
     <Grid
