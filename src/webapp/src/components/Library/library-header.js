@@ -16,6 +16,9 @@ import {
 } from "@mui/material";
 
 import SearchIcon from '@mui/icons-material/Search';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
+
+import UploadDialog from './upload/upload-dialog';
 
 const LibraryHeader = ({ handleMusicFilter, musicFilter }) => {
   const { search: urlSearch } = useLocation();
@@ -23,6 +26,7 @@ const LibraryHeader = ({ handleMusicFilter, musicFilter }) => {
   const { '*': view } = useParams();
   const { t } = useTranslation();
   const [showSearchInput, setShowSearchInput] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
 
   const getCurrentView = () => (
     view.startsWith('folders') ? 'folders' : 'albums'
@@ -44,14 +48,24 @@ const LibraryHeader = ({ handleMusicFilter, musicFilter }) => {
         xs={12}
         sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}
       >
-        <IconButton
-          aria-label={iconLabel}
-          onClick={() => setShowSearchInput(!showSearchInput)}
-          color={showSearchInput ? 'primary' : undefined}
-          title={iconLabel}
-        >
-          <SearchIcon />
-        </IconButton>
+        <Stack direction="row">
+          <IconButton
+            aria-label={iconLabel}
+            onClick={() => setShowSearchInput(!showSearchInput)}
+            color={showSearchInput ? 'primary' : undefined}
+            title={iconLabel}
+          >
+            <SearchIcon />
+          </IconButton>
+          <IconButton
+            aria-label={t('library.upload.open')}
+            onClick={() => setShowUpload(true)}
+            title={t('library.upload.open')}
+          >
+            <UploadFileIcon />
+          </IconButton>
+        </Stack>
+        <UploadDialog open={showUpload} onClose={() => setShowUpload(false)} />
         {showSearchInput &&
           <TextField
             id="library-search"

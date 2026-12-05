@@ -86,6 +86,16 @@ For both a local folder card and a Spotify card, try each option and swipe the s
 - [ ] Switch off Bluetooth on the phone: after a few seconds the buttons control MPD again
 - [ ] After a reboot of the box the paired phone connects by itself
 
+## 8. Upload (Library, upload icon)
+
+- [ ] The window lists the existing folders. A new folder name can be typed
+- [ ] Upload of an MP3 (a few MB) into a new folder: progress bar, "Uploaded", the folder shows up in the library
+- [ ] Several files at once, also one of about 100 MB: no timeout, the Web App stays usable
+- [ ] The same file again: stored as `name (1).mp3`, the first one is untouched
+- [ ] A text file renamed to `.mp3` is refused ("not a readable audio file"), nothing is left in the folder
+- [ ] **Cancel** during an upload: the rest is skipped, `shared/upload_tmp` is empty afterwards
+- [ ] The folder can be played by card, resume and shuffle work like for folders copied by Samba
+
 ## Not covered
 
 Raspberry Pi 1 / Zero 1 (ARMv6): Spotify is not supported there.

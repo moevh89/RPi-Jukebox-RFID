@@ -347,6 +347,33 @@ const commands = {
     method: 'stop_pairing',
   },
 
+  // Upload of audio files
+  uploadListFolders: {
+    _package: 'audioimport',
+    plugin: 'upload',
+    method: 'list_folders',
+  },
+  uploadBegin: {
+    _package: 'audioimport',
+    plugin: 'upload',
+    method: 'begin',
+  },
+  uploadChunk: {
+    _package: 'audioimport',
+    plugin: 'upload',
+    method: 'chunk',
+  },
+  uploadFinish: {
+    _package: 'audioimport',
+    plugin: 'upload',
+    method: 'finish',
+  },
+  uploadAbort: {
+    _package: 'audioimport',
+    plugin: 'upload',
+    method: 'abort',
+  },
+
   // Misc
   getAppSettings: {
     _package: 'misc',

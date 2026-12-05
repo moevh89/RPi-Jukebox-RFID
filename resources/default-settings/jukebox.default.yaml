@@ -14,6 +14,7 @@ modules:
     player: playermpd
     spotify: playerspotify
     bluetooth: playerbluetooth
+    audioimport: audioimport
     cards: rfid.cards
     rfid: rfid.reader
     timers: timers
@@ -122,6 +123,12 @@ playerbluetooth:
   enable: true
   # Seconds between checks of the phone's player status
   status_poll_interval: 1.0
+audioimport:
+  upload:
+    # Upload of audio files from the Web App into the music library
+    enable: true
+    # Largest accepted file in megabytes
+    max_file_mb: 500
 rpc:
   tcp_port: 5555
   websocket_port: 5556

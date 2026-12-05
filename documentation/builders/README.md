@@ -12,6 +12,7 @@
   * [Audio Output](./audio.md)
   * [Bluetooth audio buttons](./bluetooth-audio-buttons.md)
   * [Bluetooth speaker (play music from your phone)](./bluetooth-speaker.md)
+  * [Upload music from the Web App](./audio-upload.md)
 * [GPIO Recipes](./gpio.md)
 * [Card Database](./card-database.md)
   * [RFID Cards synchronisation](./components/synchronisation/rfidcards.md)

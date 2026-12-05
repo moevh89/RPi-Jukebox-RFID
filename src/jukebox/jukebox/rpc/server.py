@@ -53,6 +53,14 @@ import jukebox.cfghandler
 import jukebox.plugs as plugs
 
 logger = logging.getLogger('jb.rpc.server')
+
+
+def _shorten(request, limit=300):
+    """A request as text for the log, cut off after ``limit`` characters (uploads send large pieces of data)"""
+    text = str(request)
+    return text if len(text) <= limit else f"{text[:limit]}... ({len(text)} characters)"
+
+
 cfg = jukebox.cfghandler.get_handler('jukebox')
 
 
@@ -108,7 +116,7 @@ class RpcServer:
 
             client_request = json.loads(message)
 
-            logger.debug(f"Request: {client_request}")
+            logger.debug(f"Request: {_shorten(client_request)}")
             error = None
             result = None
 
@@ -131,7 +139,7 @@ class RpcServer:
 
             request_id = client_request.pop('id', None)
             if error is not None:
-                logger.error(f"Request {client_request} got error: {error}")
+                logger.error(f"Request {_shorten(client_request)} got error: {error}")
                 response = {'error': {'code': -1, 'message': error}}
                 if request_id is not None:
                     response['id'] = request_id

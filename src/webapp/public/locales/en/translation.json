@@ -148,6 +148,25 @@
       "albums": "Albums",
       "folders": "Folders"
     },
+    "upload": {
+      "open": "Upload music",
+      "title": "Upload music",
+      "folder": "Folder",
+      "folder-help": "Choose an existing folder or type a new name",
+      "select": "Choose files",
+      "no-files": "No files chosen. Accepted: MP3, M4A, AAC, OGG, OPUS, FLAC, WAV, WMA",
+      "start": "Upload",
+      "cancel": "Cancel",
+      "close": "Close",
+      "status": {
+        "pending": "Waiting",
+        "uploading": "Uploading",
+        "done": "Uploaded",
+        "error": "Failed",
+        "aborted": "Cancelled"
+      },
+      "done": "{{count}} file(s) uploaded. The library is updating, new music shows up in a moment."
+    },
     "selector-header": {
       "title": "Select an album, folder or song"
     },

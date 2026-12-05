@@ -148,6 +148,25 @@
       "albums": "Alben",
       "folders": "Ordner"
     },
+    "upload": {
+      "open": "Musik hochladen",
+      "title": "Musik hochladen",
+      "folder": "Ordner",
+      "folder-help": "Einen vorhandenen Ordner wählen oder einen neuen Namen eingeben",
+      "select": "Dateien auswählen",
+      "no-files": "Keine Dateien ausgewählt. Erlaubt: MP3, M4A, AAC, OGG, OPUS, FLAC, WAV, WMA",
+      "start": "Hochladen",
+      "cancel": "Abbrechen",
+      "close": "Schließen",
+      "status": {
+        "pending": "Wartet",
+        "uploading": "Wird hochgeladen",
+        "done": "Hochgeladen",
+        "error": "Fehlgeschlagen",
+        "aborted": "Abgebrochen"
+      },
+      "done": "{{count}} Datei(en) hochgeladen. Die Bibliothek wird aktualisiert, die neue Musik erscheint gleich."
+    },
     "selector-header": {
       "title": "Wähle ein Album, einen Ordner oder einen Song aus"
     },
