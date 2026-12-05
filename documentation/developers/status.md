@@ -198,6 +198,7 @@ Topics marked _in progress_ are already in the process of implementation by comm
 - [x] Cards for tracks, albums and playlists, with playlist picker in the Web App
 - [x] Second swipe
 - [x] Cover art and title of Spotify content in the Web App player
+- [x] Take over playback that was started from the Spotify app on the Jukebox's device
 - [ ] Tested on real hardware
 
 ### Others
