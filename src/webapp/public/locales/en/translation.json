@@ -155,7 +155,18 @@
       "no-music": "☝️ No music found!",
       "empty-folder": "This folder is empty! 🙈",
       "show-folder-content": "Show folder content",
-      "back-button-label": "Back"
+      "back-button-label": "Back",
+      "settings": {
+        "settings-label": "Playback settings of this folder",
+        "title": "Playback settings",
+        "folder": "Folder: {{folder}}",
+        "resume": "Continue where it stopped",
+        "shuffle": "Shuffle",
+        "loop": "Repeat playlist",
+        "single": "Repeat song",
+        "hint": "These settings apply whenever this folder is started, also by cards. Repeat song takes precedence over repeat playlist.",
+        "close": "Close"
+      }
     },
     "albums": {
       "unknown-album": "Unknown album",

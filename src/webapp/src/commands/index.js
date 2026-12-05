@@ -277,6 +277,16 @@ const commands = {
   },
 
   // Second swipe
+  getFolderConfig: {
+    _package: 'player',
+    plugin: 'ctrl',
+    method: 'get_folder_config',
+  },
+  setFolderConfig: {
+    _package: 'player',
+    plugin: 'ctrl',
+    method: 'set_folder_config',
+  },
   getSecondSwipe: {
     _package: 'player',
     plugin: 'ctrl',

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
+  Box,
   IconButton,
   ListItem,
   ListItemButton,
@@ -9,9 +10,11 @@ import {
 } from '@mui/material';
 
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
+import TuneIcon from '@mui/icons-material/Tune';
 
 import request from '../../../../utils/request';
 import FolderLink from './folder-link';
+import FolderSettingsDialog from './folder-settings-dialog';
 import FolderTypeAvatar from './folder-type-avatar';
 
 const FolderListItem = ({
@@ -21,6 +24,7 @@ const FolderListItem = ({
 }) => {
   const { t } = useTranslation();
   const { type, name, relpath } = folder;
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const playItem = () => {
     switch(type) {
@@ -47,21 +51,39 @@ const FolderListItem = ({
       disablePadding
       secondaryAction={
         type === 'directory'
-          ? <IconButton
-              component={FolderLink}
-              data={{ dir: relpath }}
-              edge="end"
-              aria-label={t('library.folders.show-folder-content')}
-            >
-              <NavigateNextIcon />
-            </IconButton>
+          ? <Box>
+              <IconButton
+                onClick={() => setSettingsOpen(true)}
+                aria-label={t('library.folders.settings.settings-label')}
+              >
+                <TuneIcon />
+              </IconButton>
+              <IconButton
+                component={FolderLink}
+                data={{ dir: relpath }}
+                edge="end"
+                aria-label={t('library.folders.show-folder-content')}
+              >
+                <NavigateNextIcon />
+              </IconButton>
+            </Box>
           : undefined
       }
     >
-      <ListItemButton onClick={() => (isSelecting ? registerItemToCard() : playItem())}>
+      <ListItemButton
+        sx={type === 'directory' ? { paddingRight: '96px' } : undefined}
+        onClick={() => (isSelecting ? registerItemToCard() : playItem())}
+      >
         <FolderTypeAvatar type={type} />
         <ListItemText primary={name} />
       </ListItemButton>
+      {type === 'directory' &&
+        <FolderSettingsDialog
+          folder={relpath}
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+        />
+      }
     </ListItem>
   );
 }

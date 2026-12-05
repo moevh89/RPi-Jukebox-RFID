@@ -104,14 +104,14 @@ Topics marked _in progress_ are already in the process of implementation by comm
   - [x] Livestreams
   - [x] NEW: Playback of m3u playlists (e.g., folder.m3u) ?
 
-- [ ] Folder configuration (_Player and RPC done, Web App missing_)
+- [x] Folder configuration
   - [x] [Reference](https://github.com/MiczFlor/RPi-Jukebox-RFID/wiki/MANUAL#manage-playout-behaviour)
   - Settings belong to the folder and apply to every card that starts it: `player.ctrl.get_folder_config` / `set_folder_config`
   - [x] Resume: Save and restore position. The position is saved on pause, stop, song change and every 30 s. A folder played to its end starts from the first song again. With shuffle the saved song continues, the order after it is random
   - [x] Repeat Playlist (`loop`)
   - [x] Repeat Song (`single`)
   - [x] Shuffle
-  - [ ] Web App: change the settings of a folder
+  - [x] Web App: settings button (tune icon) next to a folder in the library
 
 ### MPD Player
 

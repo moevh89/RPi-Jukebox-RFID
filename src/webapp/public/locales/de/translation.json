@@ -155,7 +155,18 @@
       "no-music": "☝️ Keine Musik vorhanden!",
       "empty-folder": "Dieser Ordner ist leer! 🙈",
       "show-folder-content": "Zeige den Ordnerinhalt an",
-      "back-button-label": "Zurück"
+      "back-button-label": "Zurück",
+      "settings": {
+        "settings-label": "Wiedergabe-Einstellungen dieses Ordners",
+        "title": "Wiedergabe-Einstellungen",
+        "folder": "Ordner: {{folder}}",
+        "resume": "Dort weiterspielen, wo es aufgehört hat",
+        "shuffle": "Zufällige Reihenfolge",
+        "loop": "Playlist wiederholen",
+        "single": "Titel wiederholen",
+        "hint": "Diese Einstellungen gelten immer, wenn dieser Ordner gestartet wird, auch von Karten. Titel wiederholen hat Vorrang vor Playlist wiederholen.",
+        "close": "Schließen"
+      }
     },
     "albums": {
       "unknown-album": "Unbekanntes Album",
