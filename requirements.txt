@@ -17,6 +17,8 @@ python-mpd2
 ruamel.yaml
 # For playlistgenerator
 requests
+# For Spotify support (Spotify Web API)
+spotipy
 # For the publisher event reactor loop:
 tornado
 

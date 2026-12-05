@@ -9,11 +9,11 @@ Plays Spotify content on the Jukebox by controlling a librespot device through t
 Start content with ``spotify.ctrl.play_uri``.
 
 The plugin is disabled by default. Enable it with ``playerspotify.enable: true`` and set ``client_id``.
-The one-time login that creates the token cache is a separate step; without a valid token the plugin stays inactive.
+The one-time login that creates the token file is done with ``run_spotify_login.py``; without a valid token the plugin
+stays inactive.
 """
 
 import logging
-import os
 from typing import Optional
 
 import jukebox.cfghandler
@@ -21,13 +21,11 @@ import jukebox.plugs as plugs
 import jukebox.publishing as publishing
 from jukebox.multitimer import GenericEndlessTimerClass
 
+from . import login
 from .backend import SpotifyBackend
 
 logger = logging.getLogger('jb.playerspotify')
 cfg = jukebox.cfghandler.get_handler('jukebox')
-
-# Permissions requested from the user. Changing these requires a new login (token cache is checked against them)
-SPOTIFY_SCOPE = 'user-read-playback-state user-modify-playback-state'
 
 backend: Optional[SpotifyBackend] = None
 status_timer: Optional[GenericEndlessTimerClass] = None
@@ -41,13 +39,9 @@ def _create_client(client_id: str, redirect_uri: str, token_cache: str):
     nobody to answer it on a headless Jukebox.
     """
     import spotipy
-    from spotipy.cache_handler import CacheFileHandler
-    from spotipy.oauth2 import SpotifyPKCE
 
-    cache_handler = CacheFileHandler(cache_path=os.path.expanduser(token_cache))
-    auth_manager = SpotifyPKCE(client_id=client_id, redirect_uri=redirect_uri, scope=SPOTIFY_SCOPE,
-                               cache_handler=cache_handler, open_browser=False)
-    if auth_manager.validate_token(cache_handler.get_cached_token()) is None:
+    auth_manager = login.create_auth_manager(client_id, redirect_uri, token_cache)
+    if not login.has_valid_token(auth_manager):
         return None
     return spotipy.Spotify(auth_manager=auth_manager, requests_timeout=5, retries=1)
 

@@ -233,6 +233,41 @@ Do you want to install Samba? [Y/n]"
   log "ENABLE_SAMBA=${ENABLE_SAMBA}"
 }
 
+_option_spotify() {
+  # ENABLE_SPOTIFY
+  clear_c
+  print_c "----------------------- SPOTIFY -------------------------"
+  if [[ $(get_architecture) == "armv6" ]]; then
+
+    print_c "
+Spotify support is not available on Raspberry Pi 1 or
+Zero 1 ('ARMv6' models). It will not be installed.
+
+Press enter to continue."
+    read
+    ENABLE_SPOTIFY=false
+  else
+
+    print_c "
+Spotify support lets RFID cards start your Spotify playlists.
+It requires a Spotify Premium account and a free Spotify
+developer app. This installs librespot (Spotify Connect).
+Afterwards a few manual steps are needed, see
+documentation/builders/spotify.md
+
+Do you want to install Spotify support? [y/N]"
+    read -r response
+    case "$response" in
+      [yY][eE][sS]|[yY])
+        ENABLE_SPOTIFY=true
+        ;;
+      *)
+        ;;
+    esac
+  fi
+  log "ENABLE_SPOTIFY=${ENABLE_SPOTIFY}"
+}
+
 _option_webapp() {
   # ENABLE_WEBAPP
   clear_c
@@ -385,6 +420,7 @@ _run_customize_options() {
   _option_mpd
   _option_rfid_reader
   _option_samba
+  _option_spotify
   _option_webapp
   if [[ $ENABLE_WEBAPP == true ]] ; then
     _option_webapp_devel_build

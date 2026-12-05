@@ -18,6 +18,9 @@ ENABLE_MPD_OVERWRITE_INSTALL=true
 UPDATE_RASPI_OS=${UPDATE_RASPI_OS:-"true"}
 ENABLE_RFID_READER=true
 ENABLE_SAMBA=true
+ENABLE_SPOTIFY=false
+# Name of the Spotify Connect device. Must match playerspotify.device_name in jukebox.yaml
+SPOTIFY_DEVICE_NAME="Phoniebox"
 ENABLE_WEBAPP=true
 ENABLE_KIOSK_MODE=false
 DISABLE_ONBOARD_AUDIO=false

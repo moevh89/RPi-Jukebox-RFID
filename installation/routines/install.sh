@@ -13,6 +13,7 @@ install() {
   setup_jukebox_webapp
   setup_kiosk_mode
   setup_rfid_reader
+  setup_spotify
   optimize_boot_time
   setup_autohotspot
   setup_postinstall

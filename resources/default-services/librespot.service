@@ -1,0 +1,18 @@
+[Unit]
+Description=librespot Spotify Connect player for the Jukebox
+# Plays through the user's PulseAudio like MPD does, so volume and audio output switching work for Spotify as well
+After=network-online.target sound.target pulseaudio.service
+Wants=network-online.target
+Requires=pulseaudio.service
+
+[Service]
+# --system-cache stores the login (credentials) and volume, but no audio files (no --cache)
+# --enable-device-auth is used only as long as there is no stored login: librespot then shows a code in the log
+#   (journalctl --user -u librespot) which you enter at https://spotify.com/pair. This needs no browser on the Jukebox.
+# The device name must match playerspotify.device_name in the Jukebox settings
+ExecStart=/usr/bin/librespot --name "%%DEVICE_NAME%%" --backend pulseaudio --system-cache %h/.config/librespot --enable-device-auth --initial-volume 100 --device-type speaker
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
