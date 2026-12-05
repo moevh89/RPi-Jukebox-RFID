@@ -135,7 +135,7 @@ class TestCardSwipe(unittest.TestCase):
     def test_restart_plays_folder_again(self):
         p = make_player('restart')
         p.play_card('album')
-        p.play_folder.assert_called_once_with('album')  # via replay: without recursive flag
+        p.play_folder.assert_called_once_with('album', resume=False)  # via replay: without recursive flag
 
     def test_ignore_does_nothing_even_when_stopped(self):
         for state in ('play', 'pause', 'stop'):

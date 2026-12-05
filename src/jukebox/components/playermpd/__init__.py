@@ -159,6 +159,13 @@ def _delegate_to_backend(func=None, *, backend_method: Optional[str] = None):
     return decorator(func) if func is not None else decorator
 
 
+# Playback settings of a folder: RPC name -> key in the folder status (values 'ON' / 'OFF', as in Version 2)
+FOLDER_CONFIG_KEYS = {'resume': 'RESUME', 'shuffle': 'SHUFFLE', 'loop': 'LOOP', 'single': 'SINGLE'}
+# While playing a folder with resume, the position is saved at least this often (seconds), in case of a power loss
+RESUME_SAVE_INTERVAL = 30
+# A song is taken as played to its end, if the last known position was this close to its end (seconds)
+END_OF_SONG_TOLERANCE = 2.5
+
 # Options for the second swipe that can be chosen through RPC (and the Web App). Others can be set in the config file.
 SECOND_SWIPE_OPTIONS = ('restart', 'toggle', 'skip', 'ignore', 'replay_if_stopped')
 
@@ -249,6 +256,8 @@ class PlayerMPD:
 
         self.old_song = None
         self.mpd_status = {}
+        self._previous_poll = {}
+        self._last_resume_save = 0.0
         self.mpd_status_poll_interval = 0.25
         self.mpd_lock = MpdLock(self.mpd_client, self.mpd_host, 6600)
         self.status_is_closing = False
@@ -416,23 +425,25 @@ class PlayerMPD:
         this method polls the status from mpd and stores the important inforamtion in the music_player_status,
         it will repeat itself in the intervall specified by self.mpd_status_poll_interval
         """
-        self.mpd_status.update(self.mpd_retry_with_mutex(self.mpd_client.status))
+        status = self.mpd_retry_with_mutex(self.mpd_client.status)
+        self.mpd_status.update(status)
         self.mpd_status.update(self.mpd_retry_with_mutex(self.mpd_client.currentsong))
 
         if self.mpd_status.get('elapsed') is not None:
-            self.current_folder_status["ELAPSED"] = self.mpd_status['elapsed']
             self.music_player_status['player_status']["CURRENTSONGPOS"] = self.mpd_status['song']
             self.music_player_status['player_status']["CURRENTFILENAME"] = self.mpd_status['file']
 
-        if self.mpd_status.get('file') is not None:
+        # Remember the position only while playing. A stopped player keeps the last position, so it can be resumed.
+        # Note: The status of MPD does not tell the folder settings, they are only changed by set_folder_config
+        if self.mpd_status.get('file') is not None and status.get('state') in ('play', 'pause'):
             self.current_folder_status["CURRENTFILENAME"] = self.mpd_status['file']
             self.current_folder_status["CURRENTSONGPOS"] = self.mpd_status['song']
-            self.current_folder_status["ELAPSED"] = self.mpd_status.get('elapsed', '0.0')
-            self.current_folder_status["PLAYSTATUS"] = self.mpd_status['state']
-            self.current_folder_status["RESUME"] = "OFF"
-            self.current_folder_status["SHUFFLE"] = "OFF"
-            self.current_folder_status["LOOP"] = "OFF"
-            self.current_folder_status["SINGLE"] = "OFF"
+            self.current_folder_status["ELAPSED"] = status.get('elapsed', '0.0')
+            self.current_folder_status["PLAYSTATUS"] = status['state']
+        elif status.get('state') == 'stop' and self.current_folder_status:
+            self.current_folder_status["PLAYSTATUS"] = 'stop'
+
+        self._save_resume_position(status)
 
         # Delete the volume key to avoid confusion
         # Volume is published via the 'volume' component!
@@ -442,6 +453,45 @@ class PlayerMPD:
             pass
         if self._backend is None:
             publishing.get_publisher().send('playerstatus', self.mpd_status)
+
+    def _save_resume_position(self, status: dict) -> None:
+        """
+        Write the position of the folder with resume to the status file at the moments that matter
+
+        When playback leaves 'play' (paused or stopped), when the song changes and every ``RESUME_SAVE_INTERVAL``
+        seconds while playing. If the last song of the folder was played to its end, the position is forgotten, so the
+        next start begins at the first song.
+
+        :param status: The status MPD just reported (not merged with older values)
+        """
+        previous, self._previous_poll = self._previous_poll, status
+        if self._backend is not None or self.current_folder_status.get('RESUME') != 'ON':
+            return
+        state = status.get('state')
+        ended = False
+        if previous.get('state') == 'play' and state == 'stop' and 'nextsong' not in previous:
+            try:
+                ended = float(previous['duration']) - float(previous['elapsed']) <= END_OF_SONG_TOLERANCE
+            except (KeyError, ValueError):
+                pass
+        if ended:
+            logger.debug("Folder played to its end, forgetting the resume position")
+            for key in ('CURRENTFILENAME', 'CURRENTSONGPOS', 'ELAPSED'):
+                self.current_folder_status.pop(key, None)
+            self._write_status_file()
+            return
+        now = time.monotonic()
+        left_play = previous.get('state') == 'play' and state in ('pause', 'stop')
+        song_changed = state == 'play' and previous.get('songid') != status.get('songid')
+        if left_play or song_changed or (state == 'play' and now - self._last_resume_save >= RESUME_SAVE_INTERVAL):
+            self._write_status_file()
+
+    def _write_status_file(self) -> None:
+        self._last_resume_save = time.monotonic()
+        try:
+            self.music_player_status.save_to_json()
+        except Exception as e:
+            logger.error(f"Could not save player status: {e.__class__.__name__}: {e}")
 
     # MPD can play absolute paths but can find songs in its database only by relative path
     # This function aims to prepare the song_url accordingly
@@ -561,14 +611,14 @@ class PlayerMPD:
     @_delegate_to_backend(backend_method='restart')
     def replay(self):
         """
-        Re-start playing the last-played folder
+        Re-start playing the last-played folder from the first song, even if the folder has resume enabled
 
         Will reset settings to folder config"""
         logger.debug("Replay")
         with self.mpd_lock:
             last_played_folder = self.music_player_status['player_status']['last_played_folder']
             if last_played_folder:
-                self.play_folder(last_played_folder)
+                self.play_folder(last_played_folder, resume=False)
 
     @plugs.tag
     @_delegate_to_backend
@@ -687,13 +737,19 @@ class PlayerMPD:
             self.mpd_client.play()
             # Not a folder card: swiping the card of the last folder must start it again, not count as second swipe
             self.music_player_status['player_status']['last_played_folder'] = ''
+            # No folder: its position must not be saved to the status of the folder played before
+            self.current_folder_status = {}
+            self._previous_poll = {}
 
     @plugs.tag
     def resume(self):
         self._deactivate_backend()
         with self.mpd_lock:
-            songpos = self.current_folder_status["CURRENTSONGPOS"]
-            elapsed = self.current_folder_status["ELAPSED"]
+            songpos = self.current_folder_status.get("CURRENTSONGPOS")
+            elapsed = self.current_folder_status.get("ELAPSED")
+            if songpos is None or elapsed is None:
+                logger.warning("Nothing to resume: no position saved for the current folder")
+                return
             self.mpd_client.seek(songpos, elapsed)
             self.mpd_client.play()
 
@@ -777,20 +833,26 @@ class PlayerMPD:
         return plc.playlist
 
     @plugs.tag
-    def play_folder(self, folder: str, recursive: bool = False) -> None:
+    def play_folder(self, folder: str, recursive: bool = False, resume: bool = True) -> None:
         """
         Playback a music folder.
 
         Folder content is added to the playlist as described by :mod:`jukebox.playlistgenerator`.
-        The playlist is cleared first.
+        The playlist is cleared first. Shuffle and repeat are set as configured for the folder
+        (see :meth:`set_folder_config`), and with resume enabled for the folder, playback continues where it ended.
 
         :param folder: Folder path relative to music library path
         :param recursive: Add folder recursively
+        :param resume: Allow continuing at the saved position, if the folder has resume enabled
         """
         # TODO: This changes the current state -> Need to save last state
         self._deactivate_backend()
         with self.mpd_lock:
             logger.info(f"Play folder: '{folder}'")
+            # Read before anything changes: the status poll may still write the old song to the folder status
+            folder_status = self._folder_status(folder)
+            config = self._folder_config(folder_status)
+            resume_point = self._resume_point(folder_status) if resume and config['resume'] else None
             self.mpd_client.clear()
 
             plc = playlistgenerator.PlaylistCollector(components.player.get_music_library_path())
@@ -806,11 +868,97 @@ class PlayerMPD:
 
             self.music_player_status['player_status']['last_played_folder'] = folder
 
-            self.current_folder_status = self.music_player_status['audio_folder_status'].get(folder)
-            if self.current_folder_status is None:
-                self.current_folder_status = self.music_player_status['audio_folder_status'][folder] = {}
-
+            self.current_folder_status = folder_status
+            self._previous_poll = {}
+            self._apply_folder_config(config)
+            if resume_point is not None and self._seek_to_resume_point(*resume_point):
+                return
             self.mpd_client.play()
+
+    # ------------------------------------------------------------------
+    # Folder configuration: resume, shuffle, repeat
+    # ------------------------------------------------------------------
+    def _folder_status(self, folder: str) -> dict:
+        """The stored status of a folder (settings and last position). Created if there is none"""
+        return self.music_player_status['audio_folder_status'].setdefault(folder, {})
+
+    @staticmethod
+    def _folder_config(folder_status: dict) -> dict:
+        return {name: folder_status.get(key, 'OFF') == 'ON' for name, key in FOLDER_CONFIG_KEYS.items()}
+
+    @staticmethod
+    def _resume_point(folder_status: dict):
+        """(file, seconds) where the folder was last played, None if there is no usable position"""
+        filename = folder_status.get('CURRENTFILENAME')
+        try:
+            return (filename, max(0.0, float(folder_status.get('ELAPSED', 0)))) if filename else None
+        except (TypeError, ValueError):
+            return None
+
+    def _seek_to_resume_point(self, filename: str, elapsed: float) -> bool:
+        """Start playing the song of the playlist at the given position. False (nothing started) if it is not there"""
+        songs = self.mpd_client.playlistfind('file', filename)
+        if not songs:
+            logger.warning(f"Cannot resume: '{filename}' is not in the playlist any more. Starting from the beginning")
+            return False
+        logger.info(f"Resuming '{filename}' at {elapsed:.0f} s")
+        self.mpd_client.seekid(songs[0]['id'], elapsed)
+        self.mpd_client.play()
+        return True
+
+    def _apply_folder_config(self, config: dict) -> None:
+        """
+        Set shuffle and repeat on MPD
+
+        ``single`` repeats the current song, ``loop`` repeats the playlist.
+        """
+        with self.mpd_lock:
+            self.mpd_client.random(1 if config['shuffle'] else 0)
+            self.mpd_client.repeat(1 if (config['single'] or config['loop']) else 0)
+            self.mpd_client.single(1 if config['single'] else 0)
+
+    @plugs.tag
+    def get_folder_config(self, folder: str) -> dict:
+        """
+        Playback settings of a folder
+
+        :param folder: Folder path relative to music library path
+        :return: ``resume`` (continue where the folder was last played), ``shuffle``, ``loop`` (repeat the playlist)
+            and ``single`` (repeat the current song), all booleans
+        """
+        return self._folder_config(self.music_player_status['audio_folder_status'].get(folder, {}))
+
+    @plugs.tag
+    def set_folder_config(self, folder: str, resume=None, shuffle=None, loop=None, single=None) -> dict:
+        """
+        Change the playback settings of a folder and save them
+
+        The settings apply to every card that starts the folder. They are applied each time the folder is started, and
+        immediately, if the folder is playing right now. Settings that are None stay as they are.
+
+        :param folder: Folder path relative to music library path
+        :param resume: Continue where the folder was last played. A folder played to its end starts from the first song
+        :param shuffle: Play in random order
+        :param loop: Repeat the playlist
+        :param single: Repeat the current song (takes precedence over ``loop``)
+        :raises ValueError: if folder is empty or a setting is not a boolean
+        :return: The new settings
+        """
+        if not isinstance(folder, str) or not folder:
+            raise ValueError("A folder is required")
+        values = {'resume': resume, 'shuffle': shuffle, 'loop': loop, 'single': single}
+        for name, value in values.items():
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(f"'{name}' must be true or false")
+        folder_status = self._folder_status(folder)
+        for name, value in values.items():
+            if value is not None:
+                folder_status[FOLDER_CONFIG_KEYS[name]] = 'ON' if value else 'OFF'
+        config = self._folder_config(folder_status)
+        if self._backend is None and self.music_player_status['player_status'].get('last_played_folder') == folder:
+            self._apply_folder_config(config)
+        self._write_status_file()
+        return config
 
     @plugs.tag
     def play_album(self, albumartist: str, album: str):
@@ -831,6 +979,9 @@ class PlayerMPD:
             self.mpd_client.play()
             # Not a folder card: swiping the card of the last folder must start it again, not count as second swipe
             self.music_player_status['player_status']['last_played_folder'] = ''
+            # No folder: its position must not be saved to the status of the folder played before
+            self.current_folder_status = {}
+            self._previous_poll = {}
 
     @plugs.tag
     def queue_load(self, folder):
