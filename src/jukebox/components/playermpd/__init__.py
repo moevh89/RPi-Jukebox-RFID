@@ -89,6 +89,8 @@ import time
 import functools
 from pathlib import Path
 import components.player
+from components.player.backend import ExternalPlayerBackend
+from typing import Optional
 import jukebox.cfghandler
 import jukebox.utils as utils
 import jukebox.plugs as plugs
@@ -139,10 +141,27 @@ class MpdLock:
         return self._lock.locked()
 
 
+def _delegate_to_backend(func):
+    """
+    Forward the call to the active external backend (if any) instead of executing it on MPD.
+
+    Must be placed below ``@plugs.tag``. The backend method must have the same name as the decorated method.
+    """
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        backend = self._backend
+        if backend is not None:
+            return getattr(backend, func.__name__)(*args, **kwargs)
+        return func(self, *args, **kwargs)
+    return wrapper
+
+
 class PlayerMPD:
     """Interface to MPD Music Player Daemon"""
 
     def __init__(self):
+        self._backend: Optional[ExternalPlayerBackend] = None
+        self._registered_backends = {}
         self.nvm = nv_manager()
         self.mpd_host = cfg.getn('playermpd', 'host')
         self.music_player_status = self.nvm.load(cfg.getn('playermpd', 'status_file'))
@@ -237,6 +256,43 @@ class PlayerMPD:
         self.nvm.save_all()
         return self.status_thread.timer_thread
 
+    def register_backend(self, backend: ExternalPlayerBackend):
+        """Make an external player backend known. It does not take over playback until :meth:`backend_started`"""
+        self._registered_backends[backend.name] = backend
+        logger.info(f"Registered external player backend '{backend.name}'")
+
+    def backend_started(self, backend: ExternalPlayerBackend):
+        """
+        Called by an external backend when it starts playing: MPD is paused and transport commands go to the backend
+
+        Not exposed as RPC call. If another backend was active, it is stopped.
+        """
+        if backend.name not in self._registered_backends:
+            raise ValueError(f"Backend '{backend.name}' is not registered")
+        if self._backend is not None and self._backend is not backend:
+            self._deactivate_backend()
+        with self.mpd_lock:
+            if self.mpd_status.get('state') == 'play':
+                self.mpd_client.pause(1)
+        self._backend = backend
+        logger.info(f"External player backend '{backend.name}' is now active")
+
+    def backend_stopped(self, backend: ExternalPlayerBackend):
+        """Called by an external backend that ended its session on its own: control returns to MPD"""
+        if self._backend is backend:
+            self._backend = None
+            logger.info(f"External player backend '{backend.name}' released playback control")
+
+    def _deactivate_backend(self):
+        """Stop the active external backend (if any) before MPD starts playing itself"""
+        backend, self._backend = self._backend, None
+        if backend is not None:
+            logger.info(f"Stopping external player backend '{backend.name}'")
+            try:
+                backend.stop()
+            except Exception as e:
+                logger.error(f"Could not stop backend '{backend.name}': {e.__class__.__name__}: {e}")
+
     def connect(self):
         self.mpd_client.connect(self.mpd_host, 6600)
 
@@ -301,7 +357,8 @@ class PlayerMPD:
             del self.mpd_status['volume']
         except KeyError:
             pass
-        publishing.get_publisher().send('playerstatus', self.mpd_status)
+        if self._backend is None:
+            publishing.get_publisher().send('playerstatus', self.mpd_status)
 
     # MPD can play absolute paths but can find songs in its database only by relative path
     # This function aims to prepare the song_url accordingly
@@ -330,16 +387,19 @@ class PlayerMPD:
         return state
 
     @plugs.tag
+    @_delegate_to_backend
     def play(self):
         with self.mpd_lock:
             self.mpd_client.play()
 
     @plugs.tag
+    @_delegate_to_backend
     def stop(self):
         with self.mpd_lock:
             self.mpd_client.stop()
 
     @plugs.tag
+    @_delegate_to_backend
     def pause(self, state: int = 1):
         """Enforce pause to state (1: pause, 0: resume)
 
@@ -350,6 +410,7 @@ class PlayerMPD:
             self.mpd_client.pause(state)
 
     @plugs.tag
+    @_delegate_to_backend
     def prev(self):
         logger.debug("Prev")
         if self.mpd_status['state'] == 'stop':
@@ -368,6 +429,7 @@ class PlayerMPD:
             self.mpd_client.play(max(0, int(self.mpd_status['pos']) - 1))
 
     @plugs.tag
+    @_delegate_to_backend
     def next(self):
         """Play next track in current playlist"""
         logger.debug("Next")
@@ -396,6 +458,7 @@ class PlayerMPD:
             self.mpd_client.play(pos)
 
     @plugs.tag
+    @_delegate_to_backend
     def seek(self, new_time):
         with self.mpd_lock:
             self.mpd_client.seekcur(new_time)
@@ -421,6 +484,7 @@ class PlayerMPD:
             self.play_folder(self.music_player_status['player_status']['last_played_folder'])
 
     @plugs.tag
+    @_delegate_to_backend
     def toggle(self):
         """Toggle pause state, i.e. do a pause / resume depending on current state"""
         with self.mpd_lock:
@@ -444,6 +508,7 @@ class PlayerMPD:
         self.mpd_retry_with_mutex(self.mpd_client.random, 1 if random else 0)
 
     @plugs.tag
+    @_delegate_to_backend
     def shuffle(self, option='toggle'):
         if option == 'toggle':
             if self.mpd_status['random'] == '0':
@@ -474,6 +539,7 @@ class PlayerMPD:
             self.mpd_client.single(single)
 
     @plugs.tag
+    @_delegate_to_backend
     def repeat(self, option='toggle'):
         if option == 'toggle':
             if self.mpd_status['repeat'] == '0':
@@ -524,6 +590,7 @@ class PlayerMPD:
 
     @plugs.tag
     def play_single(self, song_url):
+        self._deactivate_backend()
         with self.mpd_lock:
             self.mpd_client.clear()
             self.mpd_client.addid(song_url)
@@ -531,6 +598,7 @@ class PlayerMPD:
 
     @plugs.tag
     def resume(self):
+        self._deactivate_backend()
         with self.mpd_lock:
             songpos = self.current_folder_status["CURRENTSONGPOS"]
             elapsed = self.current_folder_status["ELAPSED"]
@@ -561,7 +629,9 @@ class PlayerMPD:
         #
         logger.debug(f"last_played_folder = {self.music_player_status['player_status']['last_played_folder']}")
         with self.mpd_lock:
-            is_second_swipe = self.music_player_status['player_status']['last_played_folder'] == folder
+            # While an external backend is playing, a card for an MPD folder is always a first swipe
+            is_second_swipe = (self._backend is None
+                               and self.music_player_status['player_status']['last_played_folder'] == folder)
         if self.second_swipe_action is not None and is_second_swipe:
             logger.debug('Calling second swipe action')
 
@@ -623,6 +693,7 @@ class PlayerMPD:
         :param recursive: Add folder recursively
         """
         # TODO: This changes the current state -> Need to save last state
+        self._deactivate_backend()
         with self.mpd_lock:
             logger.info(f"Play folder: '{folder}'")
             self.mpd_client.clear()
@@ -657,6 +728,7 @@ class PlayerMPD:
         :param albumartist: Artist of the Album provided by MPD database
         :param album: Album name provided by MPD database
         """
+        self._deactivate_backend()
         with self.mpd_lock:
             logger.info(f"Play album: '{album}' by '{albumartist}")
             self.mpd_client.clear()
@@ -676,6 +748,7 @@ class PlayerMPD:
         pass
 
     @plugs.tag
+    @_delegate_to_backend
     def playerstatus(self):
         return self.mpd_status
 
