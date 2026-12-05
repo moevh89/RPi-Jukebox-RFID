@@ -92,6 +92,11 @@ class TestPairing(DBusTestCase):
             time.sleep(0.05)
         return False
 
+    def test_rpc_methods_are_tagged_as_plugin_callable(self):
+        # Without the tag the Web App gets "not tagged as plugin callable"
+        for name in ('start_pairing', 'stop_pairing', 'pairing_status'):
+            self.assertTrue(getattr(getattr(self.pairing, name), 'plugs_callable', False), name)
+
     def test_start_makes_adapter_visible_and_registers_agent(self):
         status = self.pairing.start_pairing(60)
         self.assertTrue(status['active'])

@@ -11,6 +11,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, Optional, Set
 
+import jukebox.plugs as plugs
 from .bluez import BluezError, BluezMediaClient, IFACE_ADAPTER, IFACE_DEVICE
 
 logger = logging.getLogger('jb.playerbluetooth')
@@ -44,6 +45,7 @@ class BluetoothPairing:
     # ------------------------------------------------------------------
     # RPC interface
     # ------------------------------------------------------------------
+    @plugs.tag
     def start_pairing(self, timeout: int = DEFAULT_TIMEOUT) -> Dict[str, Any]:
         """
         Switch on the pairing mode: the Jukebox is visible and pairable for ``timeout`` seconds
@@ -71,6 +73,7 @@ class BluetoothPairing:
         logger.info(f"Bluetooth pairing mode on for {timeout} s")
         return self.pairing_status()
 
+    @plugs.tag
     def stop_pairing(self) -> Dict[str, Any]:
         """Switch the pairing mode off before its time is up"""
         thread = self._thread
@@ -79,6 +82,7 @@ class BluetoothPairing:
             thread.join(timeout=5)
         return self.pairing_status()
 
+    @plugs.tag
     def pairing_status(self) -> Dict[str, Any]:
         """``{'active': bool, 'seconds_left': int}``"""
         thread = self._thread
