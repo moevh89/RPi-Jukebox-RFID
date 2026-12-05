@@ -270,6 +270,33 @@ const commands = {
     argKeys: ['option'],
   },
 
+  // Spotify
+  spotifyStatus: {
+    _package: 'spotify',
+    plugin: 'config',
+    method: 'get_status',
+  },
+  spotifySetSettings: {
+    _package: 'spotify',
+    plugin: 'config',
+    method: 'set_settings',
+  },
+  spotifyStartLogin: {
+    _package: 'spotify',
+    plugin: 'config',
+    method: 'start_login',
+  },
+  spotifyFinishLogin: {
+    _package: 'spotify',
+    plugin: 'config',
+    method: 'finish_login',
+  },
+  spotifyLogout: {
+    _package: 'spotify',
+    plugin: 'config',
+    method: 'logout',
+  },
+
   // Misc
   getAppSettings: {
     _package: 'misc',

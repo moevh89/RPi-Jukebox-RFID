@@ -31,20 +31,7 @@ Also make sure the Python package `spotipy` is installed (`pip install -r requir
 3. For **Which API/SDKs are you planning to use?** select **Web API** only.
 4. Open the app's settings and copy the **Client ID**. The Client Secret is not needed.
 
-### 3. Configure the Jukebox
-
-In `shared/settings/jukebox.yaml` set:
-
-```yaml
-playerspotify:
-  enable: true
-  client_id: '<your Client ID>'
-  device_name: Phoniebox
-```
-
-`device_name` must be the same name librespot is started with (`--name` in the `librespot` service).
-
-### 4. Log librespot in to your Spotify account
+### 3. Log librespot in to your Spotify account
 
 Without a stored login librespot shows a pairing code in its log:
 
@@ -55,24 +42,50 @@ journalctl --user -u librespot
 Enter the code at [spotify.com/pair](https://www.spotify.com/pair) on your phone or computer. librespot stores the login in
 `~/.config/librespot`, so this is needed only once.
 
-### 5. Log the Jukebox in to your Spotify account
+### 4. Set up Spotify in the Web App
 
-Run the login tool on the Jukebox:
+Open the Web App, go to **Settings** and find the card **Spotify**:
+
+1. Switch **Enable Spotify** on.
+2. Enter the **Client ID** of your Spotify app and save.
+3. Click **Log in to Spotify** and then **Open Spotify login**. Log in and allow access.
+4. Spotify then redirects to an address that cannot be opened, the browser shows an error page. That is expected:
+   copy the **complete address from the browser's address bar**, paste it into the field in the Web App and click
+   **Complete login**.
+
+The card then shows **Ready** and whether Spotify knows the playback device. Changes apply immediately, there is no
+need to restart the Jukebox. Saving a different Client ID removes the current login. **Log out** removes it as well.
+
+The name of the playback device (`Phoniebox`) is shown for information only. It is set in the `librespot` service
+(`--name`) and in `playerspotify.device_name` in `shared/settings/jukebox.yaml`. Both must be the same.
+
+> [!NOTE]
+> The card needs the line `spotify: playerspotify` under `modules: named:` in `shared/settings/jukebox.yaml`
+> (right after `player: playermpd`). New installations have it, for an older installation add it once and restart the
+> Jukebox.
+
+#### Without the Web App
+
+The same can be done on the command line. In `shared/settings/jukebox.yaml` set:
+
+```yaml
+playerspotify:
+  enable: true
+  client_id: '<your Client ID>'
+```
+
+Then run the login tool on the Jukebox. It prints a link, you paste the address from the browser as above:
 
 ```bash
 ~/RPi-Jukebox-RFID/run_spotify_login.sh
 ```
 
-It prints a link. Open it on your phone or computer, log in and allow access. Spotify then redirects to an address that
-cannot be opened, the browser shows an error page. That is expected: copy the **complete address from the browser's
-address bar** and paste it into the tool. The tool saves the token in `shared/settings/spotify_token.json`
-and shows your first playlists and whether the Spotify device `Phoniebox` was found.
+The tool saves the token in `shared/settings/spotify_token.json` and shows your first playlists and whether the Spotify
+device `Phoniebox` was found. Restart the Jukebox afterwards: `systemctl --user restart jukebox-daemon.service`.
 
 The Jukebox asks for permission to read and control the playback and to read your playlists (also private and
 collaborative ones). The permission for the playlists is meant for listing them in the Web App, which is not
-implemented yet. If these permissions are ever changed in the code, the tool must be run again.
-
-Restart the Jukebox to apply the settings: `systemctl --user restart jukebox-daemon.service`.
+implemented yet. If these permissions are ever changed in the code, the login must be done again.
 
 ## Use Spotify with cards
 
@@ -95,7 +108,7 @@ When something from the local music library is started, Spotify is stopped.
 
 - **The log says "Spotify device ... not found"**: librespot is not running or not logged in, or its name differs from
   `playerspotify.device_name`. Check `systemctl --user status librespot` and `journalctl --user -u librespot`.
-- **The log says "No valid Spotify login token"**: run `run_spotify_login.sh` again.
+- **The card shows "Login required"**: log in again (or run `run_spotify_login.sh`).
 - **Control returns to the local player after a while**: When Spotify no longer plays on the Jukebox (for example after
   switching to another device, or if Spotify closes a long-paused session) control goes back to the local player.
   Start the card again.

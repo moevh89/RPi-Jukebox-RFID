@@ -52,9 +52,8 @@ _spotify_register_as_service() {
 _spotify_tell_next_steps() {
   local tmp_fin_message="Spotify: librespot is installed, but Spotify is not active in the Jukebox yet.
   1. Create a Spotify app and note its Client ID (see documentation/builders/spotify.md).
-  2. In ${SETTINGS_PATH}/jukebox.yaml set playerspotify: enable: true and client_id: '<your Client ID>'.
-  3. After the next boot, find the pairing code with 'journalctl --user -u librespot' and enter it at https://spotify.com/pair.
-  4. Run ${INSTALLATION_PATH}/run_spotify_login.sh once and restart the Jukebox."
+  2. After the next boot, find the pairing code with 'journalctl --user -u librespot' and enter it at https://spotify.com/pair.
+  3. In the Web App open Settings, card Spotify: enable it, enter the Client ID and log in."
   FIN_MESSAGE="${FIN_MESSAGE:+$FIN_MESSAGE\n}${tmp_fin_message}"
 }
 

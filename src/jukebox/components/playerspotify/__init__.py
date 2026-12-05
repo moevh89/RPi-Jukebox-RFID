@@ -8,9 +8,9 @@ Plays Spotify content on the Jukebox by controlling a librespot device through t
 (play, pause, next, ...) still go to ``player.ctrl``, which forwards them to this backend while Spotify is playing.
 Start content with ``spotify.ctrl.play_uri``.
 
-The plugin is disabled by default. Enable it with ``playerspotify.enable: true`` and set ``client_id``.
-The one-time login that creates the token file is done with ``run_spotify_login.py``; without a valid token the plugin
-stays inactive.
+Spotify is switched off by default. Set it up (enable, Client ID, login) on the Web App's settings page, which uses
+``spotify.config``, or with ``playerspotify.enable``, ``playerspotify.client_id`` in the configuration file and the tool
+``run_spotify_login.py`` for the one-time login. Without a valid login token Spotify stays inactive.
 """
 
 import logging
@@ -21,8 +21,8 @@ import jukebox.plugs as plugs
 import jukebox.publishing as publishing
 from jukebox.multitimer import GenericEndlessTimerClass
 
-from . import login
 from .backend import SpotifyBackend
+from .config import SpotifyConfig
 
 logger = logging.getLogger('jb.playerspotify')
 cfg = jukebox.cfghandler.get_handler('jukebox')
@@ -31,64 +31,29 @@ backend: Optional[SpotifyBackend] = None
 status_timer: Optional[GenericEndlessTimerClass] = None
 
 
-def _create_client(client_id: str, redirect_uri: str, token_cache: str):
-    """
-    Create a spotipy client from the cached login token
-
-    Returns None if there is no valid token. We must not let spotipy start an interactive login here, as there is
-    nobody to answer it on a headless Jukebox.
-    """
-    import spotipy
-
-    auth_manager = login.create_auth_manager(client_id, redirect_uri, token_cache)
-    if not login.has_valid_token(auth_manager):
-        return None
-    return spotipy.Spotify(auth_manager=auth_manager, requests_timeout=5, retries=1)
-
-
 @plugs.finalize
 def finalize():
     global backend, status_timer
 
-    if not cfg.setndefault('playerspotify', 'enable', value=False):
-        logger.info("Spotify support is disabled (playerspotify.enable)")
-        return
-
-    client_id = cfg.setndefault('playerspotify', 'client_id', value='')
-    redirect_uri = cfg.setndefault('playerspotify', 'redirect_uri', value='http://127.0.0.1:8888/callback')
-    token_cache = cfg.setndefault('playerspotify', 'token_cache', value='../../shared/settings/spotify_token.json')
     device_name = cfg.setndefault('playerspotify', 'device_name', value='Phoniebox')
     poll_interval = cfg.setndefault('playerspotify', 'status_poll_interval', value=2.0)
+    package = plugs.loaded_as(__name__)
 
-    if not client_id:
-        logger.error("Spotify enabled but playerspotify.client_id is not set. Spotify support not available")
-        return
-    if not plugs.exists('player', 'ctrl'):
-        logger.error("Spotify needs the player plugin 'player.ctrl', which is not loaded")
-        return
+    player_ctrl = plugs.get('player', 'ctrl') if plugs.exists('player', 'ctrl') else None
 
-    try:
-        client = _create_client(client_id, redirect_uri, token_cache)
-    except ImportError:
-        logger.error("Python package 'spotipy' is not installed. Spotify support not available")
-        return
-    except Exception as e:
-        logger.error(f"Could not set up Spotify login: {e.__class__.__name__}: {e}")
-        return
-    if client is None:
-        logger.error(f"No valid Spotify login token found in '{token_cache}'. Run the Spotify login first")
-        return
-
-    player_ctrl = plugs.get('player', 'ctrl')
-    backend = SpotifyBackend(client, device_name, player_ctrl,
+    # Both plugins are always available, so Spotify can be set up (and switched off again) at runtime from the Web App.
+    # The backend does nothing until the settings are complete and the login has been done
+    backend = SpotifyBackend(None, device_name, player_ctrl,
                              lambda topic, payload: publishing.get_publisher().send(topic, payload))
-    plugs.register(backend, name='ctrl', package=plugs.loaded_as(__name__))
-    player_ctrl.register_backend(backend)
+    plugs.register(backend, name='ctrl', package=package)
+    config = SpotifyConfig(cfg, backend, player_ctrl)
+    plugs.register(config, name='config', package=package)
+    if player_ctrl is not None:
+        player_ctrl.register_backend(backend)
+    config.apply()
 
-    status_timer = GenericEndlessTimerClass(f"{plugs.loaded_as(__name__)}.timer_status",
-                                            poll_interval, backend.poll_status)
+    status_timer = GenericEndlessTimerClass(f"{package}.timer_status", poll_interval, backend.poll_status)
     status_timer.start()
-    logger.info(f"Spotify support ready, playing on device '{device_name}'")
 
 
 @plugs.atexit

@@ -213,6 +213,36 @@
         "failed": "Shut Down failed"
       }
     },
+    "spotify": {
+      "title": "Spotify",
+      "description": "Play Spotify playlists with RFID cards. Requires Spotify Premium.",
+      "loading": "Loading…",
+      "state": {
+        "ready": "Ready",
+        "login_required": "Login required",
+        "no_client_id": "Client ID missing",
+        "unavailable": "Unavailable",
+        "disabled": "Off"
+      },
+      "enable": "Enable Spotify",
+      "client-id": "Client ID",
+      "client-id-help": "Client ID of your app at developer.spotify.com/dashboard. Use {{redirectUri}} as Redirect URI and select Web API.",
+      "client-id-changed": "Saving a different Client ID removes the current login.",
+      "save": "Save",
+      "login": {
+        "title": "Spotify account",
+        "start": "Log in to Spotify",
+        "logout": "Log out",
+        "step-open": "1. Open Spotify, log in and allow access.",
+        "open": "Open Spotify login",
+        "step-paste": "2. Afterwards the browser shows an error page for {{redirectUri}}. That is expected. Copy the complete address from the browser's address bar and paste it here.",
+        "address": "Address from the browser",
+        "finish": "Complete login"
+      },
+      "device": "Playback device: {{name}}.",
+      "device-found": "Spotify knows this device.",
+      "device-not-found": "Spotify does not know this device yet. Is librespot running and signed in?"
+    },
     "autohotspot": {
       "title": "Auto Hotspot",
       "not-installed": "This feature is not installed.",

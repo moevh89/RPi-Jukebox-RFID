@@ -190,5 +190,57 @@ class TestPolling(BackendTestCase):
         self.player.backend_stopped.assert_not_called()
 
 
+class TestWithoutClient(BackendTestCase):
+    def setUp(self):
+        super().setUp()
+        self.backend.set_client(None)
+
+    def test_not_ready(self):
+        self.assertFalse(self.backend.is_ready)
+        self.assertIsNone(self.backend.device_visible())
+
+    def test_play_uri_does_nothing(self):
+        self.backend.play_uri('spotify:playlist:abc')
+        self.sp.start_playback.assert_not_called()
+        self.player.backend_started.assert_not_called()
+
+    def test_commands_and_polling_do_not_raise(self):
+        for call in (self.backend.play, self.backend.stop, self.backend.next, self.backend.prev, self.backend.toggle,
+                     self.backend.poll_status, lambda: self.backend.seek(3), lambda: self.backend.shuffle('enable'),
+                     lambda: self.backend.repeat('disable')):
+            call()
+        self.sp.current_playback.assert_not_called()
+
+
+class TestSetup(BackendTestCase):
+    def test_set_client_makes_ready_and_forgets_device(self):
+        self.backend.next()
+        self.assertEqual(self.sp.devices.call_count, 1)
+        new_sp = MagicMock()
+        new_sp.devices.return_value = {'devices': [DEVICE]}
+        self.backend.set_client(new_sp)
+        self.assertTrue(self.backend.is_ready)
+        self.backend.next()
+        self.assertEqual(new_sp.devices.call_count, 1)
+
+    def test_device_visible(self):
+        self.assertTrue(self.backend.device_visible())
+        self.sp.devices.return_value = {'devices': []}
+        self.assertFalse(self.backend.device_visible())
+        self.sp.devices.side_effect = RuntimeError('network')
+        self.assertIsNone(self.backend.device_visible())
+
+    def test_release_stops_and_hands_back_control_if_active(self):
+        self.backend.release()
+        self.sp.pause_playback.assert_called_once_with(device_id='dev123')
+        self.player.backend_stopped.assert_called_once_with(self.backend)
+
+    def test_release_does_nothing_if_mpd_is_in_control(self):
+        self.player.active_backend = None
+        self.backend.release()
+        self.sp.pause_playback.assert_not_called()
+        self.player.backend_stopped.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

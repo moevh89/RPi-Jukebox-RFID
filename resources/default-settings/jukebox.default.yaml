@@ -98,6 +98,7 @@ playerspotify:
   # Spotify support via Spotify Connect (librespot) and the Spotify Web API. Requires Spotify Premium.
   # Needs an app registered at https://developer.spotify.com/dashboard
   # (Redirect URI as below, API: Web API) and a one-time login to create the token file
+  # Enable, Client ID and login can be done on the settings page of the Web App
   enable: false
   # Client ID of your Spotify app (not a secret, the Client Secret is not needed)
   client_id: ''

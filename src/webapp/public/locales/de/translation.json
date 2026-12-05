@@ -213,6 +213,36 @@
         "failed": "Herunterfahren fehlgeschlagen"
       }
     },
+    "spotify": {
+      "title": "Spotify",
+      "description": "Spotify-Playlists mit RFID-Karten abspielen. Benötigt Spotify Premium.",
+      "loading": "Lädt…",
+      "state": {
+        "ready": "Bereit",
+        "login_required": "Anmeldung nötig",
+        "no_client_id": "Client-ID fehlt",
+        "unavailable": "Nicht verfügbar",
+        "disabled": "Aus"
+      },
+      "enable": "Spotify aktivieren",
+      "client-id": "Client-ID",
+      "client-id-help": "Client-ID deiner App unter developer.spotify.com/dashboard. Trage {{redirectUri}} als Redirect URI ein und wähle Web API.",
+      "client-id-changed": "Beim Speichern einer anderen Client-ID wird die aktuelle Anmeldung entfernt.",
+      "save": "Speichern",
+      "login": {
+        "title": "Spotify-Konto",
+        "start": "Bei Spotify anmelden",
+        "logout": "Abmelden",
+        "step-open": "1. Spotify öffnen, anmelden und den Zugriff erlauben.",
+        "open": "Spotify-Anmeldung öffnen",
+        "step-paste": "2. Danach zeigt der Browser eine Fehlerseite für {{redirectUri}}. Das ist richtig so. Kopiere die komplette Adresse aus der Adresszeile des Browsers und füge sie hier ein.",
+        "address": "Adresse aus dem Browser",
+        "finish": "Anmeldung abschließen"
+      },
+      "device": "Wiedergabegerät: {{name}}.",
+      "device-found": "Spotify kennt dieses Gerät.",
+      "device-not-found": "Spotify kennt dieses Gerät noch nicht. Läuft librespot und ist es angemeldet?"
+    },
     "autohotspot": {
       "title": "Auto Hotspot",
       "not-installed": "Diese Funktion ist nicht installiert",

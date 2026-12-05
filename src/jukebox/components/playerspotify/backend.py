@@ -84,7 +84,8 @@ class SpotifyBackend(ExternalPlayerBackend):
     """
     External player backend for Spotify
 
-    :param sp: A ``spotipy.Spotify`` instance (or compatible)
+    :param sp: A ``spotipy.Spotify`` instance (or compatible), or None as long as Spotify is not set up. The client is
+        set and removed at runtime with :meth:`set_client`
     :param device_name: Name of the librespot device as shown in Spotify Connect
     :param player_ctrl: The MPD player plugin (``player.ctrl``) that hands over control to this backend
     :param publish: Function ``publish(topic, payload)`` for status publishing
@@ -102,11 +103,50 @@ class SpotifyBackend(ExternalPlayerBackend):
         self._lost_polls = 0
 
     # ------------------------------------------------------------------
+    # Setup
+    # ------------------------------------------------------------------
+    @property
+    def device_name(self) -> str:
+        return self._device_name
+
+    @property
+    def is_ready(self) -> bool:
+        """True, if a Spotify client is set, i.e. Spotify is set up and logged in"""
+        return self._sp is not None
+
+    def set_client(self, sp) -> None:
+        """Set (or with None remove) the Spotify client. The caller must call :meth:`release` before"""
+        with self._lock:
+            self._sp = sp
+            self._device_id = None
+            self._lost_polls = 0
+
+    def release(self) -> None:
+        """Stop playback and hand control back to MPD, if Spotify is in control. Used before the client is replaced"""
+        if self._is_active():
+            self.stop()
+            self._player_ctrl.backend_stopped(self)
+        with self._lock:
+            self._last_status = {'state': 'stop'}
+
+    def device_visible(self) -> Optional[bool]:
+        """Is our librespot device known to Spotify? None, if that cannot be determined (not set up, or error)"""
+        if self._sp is None:
+            return None
+        try:
+            return any(d.get('name') == self._device_name for d in self._sp.devices().get('devices', []))
+        except Exception as e:
+            logger.error(f"Could not read Spotify devices: {e.__class__.__name__}: {e}")
+            return None
+
+    # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
     def _find_device_id(self) -> str:
         """Look up the id of our librespot device. Ids change when librespot restarts, so cache only until failure"""
         with self._lock:
+            if self._sp is None:
+                raise SpotifyError("Spotify is not set up (enable it and log in)")
             if self._device_id is not None:
                 return self._device_id
             devices = self._sp.devices().get('devices', [])
@@ -119,17 +159,21 @@ class SpotifyBackend(ExternalPlayerBackend):
         raise SpotifyError(f"Spotify device '{self._device_name}' not found (available: {known}). "
                            f"Is librespot running and is it using that name?")
 
-    def _command(self, func: Callable, *args, **kwargs):
-        """Run a Web API command on our device. Errors are logged and swallowed, the device id is re-resolved next time"""
+    def _command(self, method: str, *args, **kwargs):
+        """
+        Run a Web API command (name of a spotipy method) on our device
+
+        Errors are logged and swallowed, the device id is re-resolved next time.
+        """
         try:
-            return func(*args, device_id=self._find_device_id(), **kwargs)
+            return getattr(self._sp, method)(*args, device_id=self._find_device_id(), **kwargs)
         except Exception as e:
             self._device_id = None
             logger.error(f"Spotify command failed: {e.__class__.__name__}: {e}")
             return None
 
     def _is_active(self) -> bool:
-        return getattr(self._player_ctrl, 'active_backend', None) is self
+        return self._player_ctrl is not None and getattr(self._player_ctrl, 'active_backend', None) is self
 
     # ------------------------------------------------------------------
     # RPC: start content
@@ -142,6 +186,9 @@ class SpotifyBackend(ExternalPlayerBackend):
         :param uri: Spotify URI (``spotify:playlist:...``) or open.spotify.com URL
         """
         kind, uri = parse_spotify_uri(uri)
+        if self._sp is None or self._player_ctrl is None:
+            logger.error(f"Cannot play '{uri}': Spotify is not set up (enable it and log in)")
+            return
         try:
             device_id = self._find_device_id()
             if kind in _CONTEXT_KINDS:
@@ -160,32 +207,32 @@ class SpotifyBackend(ExternalPlayerBackend):
     # ExternalPlayerBackend interface
     # ------------------------------------------------------------------
     def play(self) -> None:
-        self._command(self._sp.start_playback)
+        self._command('start_playback')
 
     def stop(self) -> None:
         # Spotify knows no stop, only pause
-        self._command(self._sp.pause_playback)
+        self._command('pause_playback')
 
     def pause(self, state: int = 1) -> None:
         if state:
-            self._command(self._sp.pause_playback)
+            self._command('pause_playback')
         else:
-            self._command(self._sp.start_playback)
+            self._command('start_playback')
 
     def toggle(self) -> None:
         if self._last_status.get('state') == 'play':
-            self._command(self._sp.pause_playback)
+            self._command('pause_playback')
         else:
-            self._command(self._sp.start_playback)
+            self._command('start_playback')
 
     def next(self) -> None:
-        self._command(self._sp.next_track)
+        self._command('next_track')
 
     def prev(self) -> None:
-        self._command(self._sp.previous_track)
+        self._command('previous_track')
 
     def seek(self, new_time: Any) -> None:
-        self._command(self._sp.seek_track, int(float(new_time) * 1000))
+        self._command('seek_track', int(float(new_time) * 1000))
 
     def shuffle(self, option: str = 'toggle') -> None:
         if option == 'toggle':
@@ -197,7 +244,7 @@ class SpotifyBackend(ExternalPlayerBackend):
         else:
             logger.error(f"'{option}' does not exist for 'shuffle'")
             return
-        self._command(self._sp.shuffle, state)
+        self._command('shuffle', state)
 
     def repeat(self, option: str = 'toggle') -> None:
         # Same options as PlayerMPD.repeat. Spotify: 'off' -> 'context' (repeat all) -> 'track' (repeat single)
@@ -218,7 +265,7 @@ class SpotifyBackend(ExternalPlayerBackend):
         else:
             logger.error(f"'{option}' does not exist for 'repeat'")
             return
-        self._command(self._sp.repeat, mode)
+        self._command('repeat', mode)
 
     def playerstatus(self) -> Dict[str, Any]:
         return self._last_status
@@ -233,7 +280,7 @@ class SpotifyBackend(ExternalPlayerBackend):
         Does nothing while MPD is in control. If our device stops being the playback device (e.g. someone switched to
         a phone, or Spotify closed the idle session), control is handed back to MPD.
         """
-        if not self._is_active():
+        if self._sp is None or not self._is_active():
             return
         try:
             playback = self._sp.current_playback()
