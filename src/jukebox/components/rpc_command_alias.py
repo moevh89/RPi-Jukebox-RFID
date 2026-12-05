@@ -30,6 +30,13 @@ cmd_alias_definitions = {
         'package': 'player',
         'plugin': 'ctrl',
         'method': 'play_single'},
+    'play_spotify': {
+        'title': 'Play Spotify content triggered by card swipe',
+        'note': "Argument is a Spotify URI (spotify:playlist:...) or link (open.spotify.com/...) to a playlist, "
+                "album, artist, podcast, track or episode. Needs the Spotify plugin enabled (playerspotify)",
+        'package': 'spotify',
+        'plugin': 'ctrl',
+        'method': 'play_uri'},
     'play_folder': {
         'title': 'Play a folder URL triggered by card swipe',
         'note': "This function plays the content of a given folder URL",

@@ -66,3 +66,7 @@
       alias: change_volume
       args: -3
       ignore_card_removal_action: true
+'S':
+      # Spotify playlist, album, track, ... Copy the link from the Spotify app (Share -> Copy link)
+      alias: play_spotify
+      args: spotify:playlist:37i9dQZF1DXcBWIGoYBM5M
