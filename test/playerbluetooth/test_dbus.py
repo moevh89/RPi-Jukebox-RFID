@@ -136,6 +136,25 @@ class TestPairing(DBusTestCase):
         self.pairing._on_started = MagicMock(side_effect=RuntimeError('no sound card'))
         self.assertTrue(self.pairing.start_pairing(60)['active'])
 
+    def test_stopped_hook_runs_after_stop_and_after_timeout_but_not_before(self):
+        stopped = MagicMock()
+        self.pairing._on_stopped = stopped
+        self.pairing.start_pairing(60)
+        stopped.assert_not_called()
+        self.pairing.stop_pairing()
+        self.assertTrue(self.wait_for(lambda: stopped.call_count == 1))
+        now = [100.0]
+        self.pairing._clock = lambda: now[0]
+        self.pairing.start_pairing(60)
+        now[0] += 61
+        self.assertTrue(self.wait_for(lambda: stopped.call_count == 2))
+
+    def test_failing_stopped_hook_does_not_break_cleanup(self):
+        self.pairing._on_stopped = MagicMock(side_effect=RuntimeError('no led'))
+        self.pairing.start_pairing(60)
+        self.pairing.stop_pairing()
+        self.assertEqual(self.bluez.adapter['Discoverable'][1], False)
+
     def test_stop_restores_everything(self):
         self.pairing.start_pairing(60)
         status = self.pairing.stop_pairing()

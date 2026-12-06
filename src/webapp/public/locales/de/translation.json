@@ -348,6 +348,12 @@
         "cancel": "Abbrechen"
       }
     },
+    "statusled": {
+      "title": "Status-LED",
+      "description": "Die LED im Einschaltknopf. Sie pulsiert, solange der Bluetooth-Kopplungsmodus an ist.",
+      "off": "Status-LED bis zum nächsten Neustart ausschalten",
+      "unavailable": "Die Status-LED lässt sich nicht steuern. {{error}}"
+    },
     "bluetooth": {
       "title": "Bluetooth",
       "description": "Die Box als Bluetooth-Lautsprecher nutzen. Ein Handy koppeln, dann spielt dessen Musik auf der Box und die Tasten steuern sie.",

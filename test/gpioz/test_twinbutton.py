@@ -433,3 +433,48 @@ if __name__ == '__main__':
     test_press_long_ab()
     test_press_long_ab_wo_held()
     test_press_long_ab_w_repeat()
+
+
+# -------------------------------------------------------------------------------------------
+# Own hold time for the dual press
+
+def test_ab_hold_time_long_dual_press_fires_once_at_ab_time():
+    inc = Incrementer()
+    with TwinButton(20, 21, hold_time=0.1, hold_repeat=True, ab_hold_time=0.5) as btn:
+        init(btn, inc)
+        press(btn._pin_a)
+        press(btn._pin_b)
+        time.sleep(0.3)
+        assert_cnt(inc, 0, 0, 0, 0, 0, 0)  # beyond hold_time, but not yet ab_hold_time
+        time.sleep(0.4)
+        assert_cnt(inc, 0, 0, 0, 0, 0, 1)
+        time.sleep(0.4)
+        release(btn._pin_a)
+        release(btn._pin_b)
+    assert_cnt(inc, 0, 0, 0, 0, 0, 1)
+    assert btn._state == TwinButton.StateVar.IDLE
+
+
+def test_ab_hold_time_released_earlier_is_short_press():
+    inc = Incrementer()
+    with TwinButton(20, 21, hold_time=0.1, hold_repeat=True, ab_hold_time=0.5) as btn:
+        init(btn, inc)
+        press(btn._pin_b)
+        press(btn._pin_a)
+        time.sleep(0.3)
+        release(btn._pin_a)
+        release(btn._pin_b)
+        time.sleep(0.5)
+    assert_cnt(inc, 0, 0, 1, 0, 0, 0)
+    assert btn._state == TwinButton.StateVar.IDLE
+
+
+def test_ab_hold_time_single_button_unchanged():
+    inc = Incrementer()
+    with TwinButton(20, 21, hold_time=0.1, hold_repeat=False, ab_hold_time=0.5) as btn:
+        init(btn, inc)
+        press(btn._pin_a)
+        time.sleep(0.3)
+        release(btn._pin_a)
+        time.sleep(0.5)
+    assert_cnt(inc, 0, 0, 0, 1, 0, 0)

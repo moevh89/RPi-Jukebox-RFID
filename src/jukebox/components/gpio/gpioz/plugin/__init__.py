@@ -41,6 +41,9 @@ input_devices: Dict[str, Any] = {}
 #: Using different pin factories for different devices is not supported
 factory: gpiozero.pins.Factory
 
+#: Control of the status LED, set when an output device is connected with ``register_status_led_callback``
+status_led_control = None
+
 #: Indicates that the GPIOZ module is enabled and loaded w/o errors
 IS_ENABLED: bool = False
 #: Indicates that the pin factory is a mock factory
@@ -294,6 +297,38 @@ def flash(name, on_time=1, off_time=1, n=1, *, fade_in_time=0, fade_out_time=0, 
     """
     get_output(name).flash(on_time=on_time, off_time=off_time, n=n, fade_in_time=fade_in_time, fade_out_time=fade_out_time,
                            tone=tone, color=color)
+
+
+@plugin.register
+def status_led_set_off(off: bool = True):
+    """Switch the status LED off temporarily (until restart) or on again
+
+    :param off: True switches the LED off, False on again
+    """
+    if status_led_control is None:
+        raise RuntimeError("No status LED configured")
+    status_led_control.set_muted(off)
+    return status_led_control.status()
+
+
+@plugin.register
+def status_led_pulse(pulse: bool = True):
+    """Let the status LED pulse (e.g. Bluetooth pairing mode), or return to normal
+
+    :param pulse: True starts pulsing, False stops it
+    """
+    if status_led_control is None:
+        raise RuntimeError("No status LED configured")
+    status_led_control.set_pulsing(pulse)
+    return status_led_control.status()
+
+
+@plugin.register
+def status_led_status():
+    """``{'available': bool, 'muted': bool, 'pulsing': bool}`` of the status LED"""
+    if status_led_control is None:
+        return {'available': False, 'muted': False, 'pulsing': False}
+    return {'available': True, **status_led_control.status()}
 
 
 # ---------------------------------------------------

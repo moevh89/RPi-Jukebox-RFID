@@ -348,6 +348,12 @@
         "cancel": "Cancel"
       }
     },
+    "statusled": {
+      "title": "Status LED",
+      "description": "The LED in the power button. It pulses while the Bluetooth pairing mode is on.",
+      "off": "Switch off the status LED until the next restart",
+      "unavailable": "The status LED cannot be controlled. {{error}}"
+    },
     "bluetooth": {
       "title": "Bluetooth",
       "description": "Use the box as Bluetooth speaker. Pair a phone, then music from the phone plays on the box and the buttons control it.",

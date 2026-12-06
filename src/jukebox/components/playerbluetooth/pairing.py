@@ -31,14 +31,17 @@ class BluetoothPairing:
     :param client_factory: Creates the client with the own connection for the agent, which receives calls from BlueZ
     :param clock: Time source in seconds, replaceable for tests
     :param on_started: Called when the pairing mode was switched on (not when it is only extended)
+    :param on_stopped: Called when the pairing mode is over, whatever the reason (time is up, stopped, error)
     """
 
     def __init__(self, client: BluezMediaClient, client_factory: Callable[[], BluezMediaClient] = BluezMediaClient,
-                 clock: Callable[[], float] = time.monotonic, on_started: Optional[Callable[[], None]] = None):
+                 clock: Callable[[], float] = time.monotonic, on_started: Optional[Callable[[], None]] = None,
+                 on_stopped: Optional[Callable[[], None]] = None):
         self._client = client
         self._client_factory = client_factory
         self._clock = clock
         self._on_started = on_started
+        self._on_stopped = on_stopped
         self._lock = threading.RLock()
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
@@ -156,6 +159,11 @@ class BluetoothPairing:
             self._stop_event.set()
             self._close(agent_client, adapter, restore)
             logger.info("Bluetooth pairing mode off")
+            if self._on_stopped is not None:
+                try:
+                    self._on_stopped()
+                except Exception as e:  # noqa: BLE001 - only a notification
+                    logger.error(f"Notification about the end of the pairing mode failed: {e.__class__.__name__}: {e}")
 
     def _close(self, agent_client: BluezMediaClient, adapter: str, restore: Dict[str, Any]) -> None:
         # Best effort: each step on its own, so a failing one does not leave the others undone

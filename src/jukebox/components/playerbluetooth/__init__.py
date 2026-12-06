@@ -12,7 +12,8 @@ player. Volume is not affected, it always acts on the Jukebox's audio output.
 Needs the Python package ``jeepney`` and a running BlueZ (``bluetooth.service``). Without them the plugin does nothing.
 The pairing mode (``bluetooth.pairing.start_pairing``, a button in the Web App's settings) makes the Jukebox visible
 for a few minutes so a phone can pair with it. A sound tells when the pairing mode starts and when a device connects
-(``playerbluetooth.pairing_sound`` and ``playerbluetooth.connected_sound``, empty means silent).
+(``playerbluetooth.pairing_sound`` and ``playerbluetooth.connected_sound``, empty means silent). While it is on, the status
+LED pulses (see ``gpio.status_led_pulse``).
 
 Switch it off with ``playerbluetooth.enable: false``.
 """
@@ -38,6 +39,12 @@ def play_sound(setting: str) -> None:
     path = cfg.getn('playerbluetooth', setting, default=None)
     if path:
         plugs.call_ignore_errors('jingle', 'play', args=[path], as_thread=True, thread_name='BluetoothSound')
+
+
+def pulse_status_led(pulse: bool) -> None:
+    """Let the status LED pulse while the pairing mode is on (nothing if there is no status LED)"""
+    if plugs.exists('gpio', 'status_led_pulse'):
+        plugs.call_ignore_errors('gpio', 'status_led_pulse', args=[pulse])
 
 
 backend: Optional[BluetoothBackend] = None
@@ -73,7 +80,8 @@ def finalize():
                                lambda topic, payload: publishing.get_publisher().send(topic, payload),
                                on_connected=lambda name: play_sound('connected_sound'))
     plugs.register(backend, name='ctrl', package=package)
-    pairing = BluetoothPairing(client, on_started=lambda: play_sound('pairing_sound'))
+    pairing = BluetoothPairing(client, on_started=lambda: (pulse_status_led(True), play_sound('pairing_sound')),
+                               on_stopped=lambda: pulse_status_led(False))
     plugs.register(pairing, name='pairing', package=package)
     player_ctrl.register_backend(backend)
 

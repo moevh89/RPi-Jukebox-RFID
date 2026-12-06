@@ -107,6 +107,15 @@ For both a local folder card and a Spotify card, try each option and swipe the s
 - [ ] A link that is not YouTube, and a playlist link, are handled with a clear message / only the first video
 - [ ] Conversion running while a folder plays: the music does not stutter too much (Raspberry Pi 3)
 
+## 10. Status LED and pairing button
+
+- [ ] Settings, Status LED, switch on: the LED goes off. Switch off: it is on again.
+- [ ] Start the pairing mode in the Web App: the LED pulses, and stops pulsing after Stop or when the time is up.
+- [ ] With the LED switched off, the pairing mode still pulses it, afterwards it is off again.
+- [ ] Hold both skip buttons for 5 seconds: pairing mode starts (sound, pulsing LED).
+- [ ] Press both skip buttons briefly: play/pause (when you release them).
+- [ ] Power button (hold 2 s) shuts down, volume buttons change the volume, both volume buttons: 30 min shutdown timer.
+
 ## Not covered
 
 Raspberry Pi 1 / Zero 1 (ARMv6): Spotify is not supported there.

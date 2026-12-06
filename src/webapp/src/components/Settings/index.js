@@ -9,6 +9,7 @@ import SettingsGeneral from './general';
 import SettingsSecondSwipe from './secondswipe';
 import SettingsSpotify from './spotify';
 import SettingsStatus from './status/index';
+import SettingsStatusLed from './statusled';
 import SettingsTimers from './timers/index';
 import SystemControls from './systemcontrols';
 
@@ -45,6 +46,9 @@ const Settings = () => {
       </Grid>
       <Grid item>
         <SettingsBluetooth />
+      </Grid>
+      <Grid item>
+        <SettingsStatusLed />
       </Grid>
       <Grid item>
         <SettingsSpotify />

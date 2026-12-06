@@ -347,6 +347,16 @@ const commands = {
     method: 'stop_pairing',
   },
 
+  // Status LED (the power LED in the on/off button)
+  statusLedStatus: {
+    _package: 'gpio',
+    plugin: 'status_led_status',
+  },
+  statusLedSetOff: {
+    _package: 'gpio',
+    plugin: 'status_led_set_off',
+  },
+
   // Upload of audio files
   uploadListFolders: {
     _package: 'audioimport',

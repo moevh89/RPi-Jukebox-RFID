@@ -456,6 +456,10 @@ class TwinButton(NameMixin):
     :param hold_repeat: If :data:`True` repeat the long press action every :attr:`hold_time` seconds after first long press
         action. A long dual press is never repeated independent of this setting
 
+    :param ab_hold_time: Own hold time in seconds for the dual press (A and B together). Default is :attr:`hold_time`.
+        With a longer time, a dual press that is released earlier is a short press, so the long dual press can e.g. be
+        used for a rarely needed function. The time counts from the moment the second button is pressed.
+
     :param pin_factory: See #Button
 
     :param name: See #Button
@@ -477,8 +481,10 @@ class TwinButton(NameMixin):
         WAIT4RELEASE = 7
 
     def __init__(self, a, b, *, pull_up=True, active_state=None, bounce_time=None,
-                 hold_time=1, hold_repeat=1, pin_factory=None, name=None):
+                 hold_time=1, hold_repeat=1, ab_hold_time=None, pin_factory=None, name=None):
         super().__init__(name=name)
+        self._ab_hold_time = ab_hold_time
+        self._ab_timer = None
         self._pin_a = gpiozero.Button(a, pull_up=pull_up, active_state=active_state,
                                       bounce_time=bounce_time, pin_factory=pin_factory)
         self._pin_b = gpiozero.Button(b, pull_up=pull_up, active_state=active_state,
@@ -513,8 +519,28 @@ class TwinButton(NameMixin):
         """
         Close the device and release the pins
         """
+        self._cancel_ab_timer()
         self._pin_a.close()
         self._pin_b.close()
+
+    def _start_ab_timer(self, waiting_state):
+        """Own hold time for the dual press: fire the long dual press after :attr:`ab_hold_time`"""
+        self._cancel_ab_timer()
+        self._ab_timer = threading.Timer(self._ab_hold_time, self._ab_timeout, args=(waiting_state,))
+        self._ab_timer.daemon = True
+        self._ab_timer.start()
+
+    def _cancel_ab_timer(self):
+        timer, self._ab_timer = self._ab_timer, None
+        if timer is not None:
+            timer.cancel()
+
+    def _ab_timeout(self, waiting_state):
+        with self._state_lock:
+            if self._state != waiting_state:
+                return
+            self._state = TwinButton.StateVar.WAIT4RELEASE
+            self._fire_hold_ab()
 
     def _change_state(self, edge_a=0, edge_b=0, hold_a=0, hold_b=0):  # noqa: C901
         # IMPORTANT: Due to the functions assignments to  the button actions,
@@ -547,6 +573,8 @@ class TwinButton(NameMixin):
                         # ... if there is a held callback registered, we need to wait
                         # to see if the button is held long or released to differentiate between long/short press
                         self._state = TwinButton.StateVar.CONT_AB_WAIT_B
+                        if self._ab_hold_time:
+                            self._start_ab_timer(self._state)
                     else:
                         # ... if there is not held callback, we can
                         # directly run the short press callback on second button activation
@@ -587,6 +615,8 @@ class TwinButton(NameMixin):
                 elif edge_a == 1:
                     if self.on_long_press_ab:
                         self._state = TwinButton.StateVar.CONT_AB_WAIT_A
+                        if self._ab_hold_time:
+                            self._start_ab_timer(self._state)
                     else:
                         self._state = TwinButton.StateVar.WAIT4RELEASE
                         self._fire_press_ab()
@@ -604,7 +634,10 @@ class TwinButton(NameMixin):
             elif self._state == TwinButton.StateVar.CONT_AB_WAIT_A:
                 # Btn A and B are pressed together (B first, A a little later)
                 # and we have a potential for a hold press or a release before hold press is reached
-                if hold_a == 1:
+                if self._ab_hold_time and (hold_a == 1 or hold_b == 1):
+                    # Own timer decides about the long dual press
+                    pass
+                elif hold_a == 1:
                     # Wait for the later pressed button (A) to trigger hold callback
                     # to ensure proper hold time length
                     self._state = TwinButton.StateVar.WAIT4RELEASE
@@ -615,16 +648,20 @@ class TwinButton(NameMixin):
                 elif edge_b == 0 or edge_a == 0:
                     # In case no hold has been reached, but any button is released, treat as
                     # short press and prevent any re-triggering
+                    self._cancel_ab_timer()
                     self._state = TwinButton.StateVar.WAIT4RELEASE
                     self._fire_press_ab()
 
             elif self._state == TwinButton.StateVar.CONT_AB_WAIT_B:
-                if hold_b == 1:
+                if self._ab_hold_time and (hold_a == 1 or hold_b == 1):
+                    pass
+                elif hold_b == 1:
                     self._state = TwinButton.StateVar.WAIT4RELEASE
                     self._fire_hold_ab()
                 elif hold_a == 1:
                     self._state = TwinButton.StateVar.CONT_AB_WAIT_B
                 elif edge_b == 0 or edge_a == 0:
+                    self._cancel_ab_timer()
                     self._state = TwinButton.StateVar.WAIT4RELEASE
                     self._fire_press_ab()
 

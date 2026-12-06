@@ -19,6 +19,7 @@ import components.rfid.reader
 import components.gpio.gpioz.plugin
 from components.gpio.gpioz.core.output_devices import LED, PWMLED, Buzzer, TonalBuzzer, RGBLED
 from components.gpio.gpioz.core.converter import VolumeToRGB
+from components.gpio.gpioz.plugin.statusled import StatusLedControl
 from components.rfid.reader import RfidCardDetectState
 
 logger = logging.getLogger('gpioz')
@@ -83,16 +84,10 @@ def register_status_led_callback(device):
     * :class:`components.gpio.gpioz.core.output_devices.RGBLED`
     """
 
-    def set_status_led(state):
-        if state > 1:
-            device.flash(on_time=0.1, off_time=0.1, n=1, background=True)
-        elif state == 1:
-            device.on()
-        else:
-            device.off()
-
+    control = StatusLedControl(device)
+    components.gpio.gpioz.plugin.status_led_control = control
     components.gpio.gpioz.plugin.service_is_running_callbacks.register(
-        _check_device_type(device, [LED, PWMLED, RGBLED], set_status_led))
+        _check_device_type(device, [LED, PWMLED, RGBLED], control.set_service_state))
 
 
 def register_status_buzzer_callback(device):

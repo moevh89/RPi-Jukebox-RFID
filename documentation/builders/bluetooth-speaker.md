@@ -46,6 +46,34 @@ when the Jukebox starts does not trigger a sound. The sounds are played like the
 They are `resources/audio/bluetooth_pairing.wav` and `bluetooth_connected.wav`. Use other wav files, or an empty
 value for silence, in the configuration.
 
+## Status LED and button
+
+While the pairing mode is on, the status LED (the output device connected with `register_status_led_callback` in
+`gpio.yaml`) pulses. The Web App has a switch in the settings (*Status LED*) that turns the LED off until the next
+restart; the pulse during pairing still shows.
+
+A button can start the pairing mode. A dual press of a `TwinButton` held for 5 seconds works like this, with
+`ab_hold_time` as own hold time of the dual press (a shorter dual press is a normal short press):
+
+```yaml
+  SkipTwin:
+    type: TwinButton
+    kwargs:
+      a: 20
+      b: 21
+      hold_time: 0.8
+      hold_repeat: true
+      ab_hold_time: 5.0
+    actions:
+      on_short_press_a:  { alias: next_song }
+      on_short_press_b:  { alias: prev_song }
+      on_short_press_ab: { alias: toggle }
+      on_long_press_ab:  { package: bluetooth, plugin: pairing, method: start_pairing }
+```
+
+Note that with a long dual press configured, the short dual press (play/pause) happens when the buttons are released,
+not when the second one is pressed.
+
 ## Configuration
 
 ```yaml

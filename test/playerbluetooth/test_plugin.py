@@ -85,6 +85,22 @@ class TestFinalize(unittest.TestCase):
             plugin.pairing._on_started()
         self.assertEqual([c.kwargs['args'] for c in call.call_args_list], [[CONNECTED], [PAIRING]])
 
+    def test_status_led_pulses_while_pairing_mode_is_on(self):
+        cfg = FakeCfg(connected_sound='', pairing_sound='')
+        self.run_finalize(cfg)
+        with patch.object(plugin, 'cfg', cfg), patch.object(plugin.plugs, 'exists', return_value=True), \
+                patch.object(plugin.plugs, 'call_ignore_errors') as call:
+            plugin.pairing._on_started()
+            plugin.pairing._on_stopped()
+        self.assertEqual([(c.args, c.kwargs['args']) for c in call.call_args_list],
+                         [(('gpio', 'status_led_pulse'), [True]), (('gpio', 'status_led_pulse'), [False])])
+
+    def test_no_status_led_plugin_means_no_call(self):
+        with patch.object(plugin.plugs, 'exists', return_value=False), \
+                patch.object(plugin.plugs, 'call_ignore_errors') as call:
+            plugin.pulse_status_led(True)
+        call.assert_not_called()
+
     def test_disabled(self):
         self.run_finalize(FakeCfg(enable=False))
         self.assertIsNone(plugin.backend)
