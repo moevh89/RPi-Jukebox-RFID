@@ -150,7 +150,7 @@ class TestConversion(Base):
         self.assertEqual(args[args.index('--playlist-items') + 1], '1')
         self.assertEqual(args[args.index('--audio-format') + 1], 'wav')
         self.assertEqual(args[-2:], ['--', OK])  # the link comes last and cannot be taken for an option
-        self.assertIn('duration<=10800', args[args.index('--match-filter') + 1])
+        self.assertEqual('!is_live & duration<=10800', args[args.index('--match-filter') + 1])  # no live streams
         self.assertNotIn('--js-runtimes', args)
         self.assertTrue(args[args.index('-o') + 1].startswith(str(self.root.parent / 'upload_tmp')))
 

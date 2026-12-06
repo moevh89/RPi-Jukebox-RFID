@@ -478,3 +478,24 @@ def test_ab_hold_time_single_button_unchanged():
         release(btn._pin_a)
         time.sleep(0.5)
     assert_cnt(inc, 0, 0, 0, 1, 0, 0)
+
+
+def test_ab_hold_time_counts_from_the_latest_dual_press():
+    # A dual press that was released early must not leave a timer behind that fires for the next dual press
+    inc = Incrementer()
+    with TwinButton(20, 21, hold_time=0.1, hold_repeat=True, ab_hold_time=0.6) as btn:
+        init(btn, inc)
+        press(btn._pin_a)
+        press(btn._pin_b)
+        time.sleep(0.3)
+        release(btn._pin_a)
+        release(btn._pin_b)
+        time.sleep(0.1)
+        press(btn._pin_a)
+        press(btn._pin_b)
+        time.sleep(0.4)  # first timer would be due now (0.7 s after the first press), the second is not
+        assert_cnt(inc, 0, 0, 1, 0, 0, 0)
+        time.sleep(0.4)
+        assert_cnt(inc, 0, 0, 1, 0, 0, 1)
+        release(btn._pin_a)
+        release(btn._pin_b)
