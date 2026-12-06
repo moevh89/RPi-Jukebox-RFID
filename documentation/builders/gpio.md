@@ -178,6 +178,27 @@ input_devices:
         alias: toggle_output
 ```
 
+The dual press can have its own hold time with `ab_hold_time` (default: `hold_time`). With a long `ab_hold_time` a
+dual press that is released earlier is a short press, so a rarely needed function can sit on a long dual press without
+getting in the way. Note that the short dual press then runs when the buttons are released. The following example starts
+the Bluetooth pairing mode when both buttons are held for 5 seconds:
+
+```yml
+input_devices:
+  SkipTwin:
+    type: TwinButton
+    kwargs:
+      a: 20
+      b: 21
+      hold_time: 0.8
+      ab_hold_time: 5.0
+    actions:
+      on_short_press_a: { alias: next_song }
+      on_short_press_b: { alias: prev_song }
+      on_short_press_ab: { alias: toggle }
+      on_long_press_ab: { package: bluetooth, plugin: pairing, method: start_pairing }
+```
+
 With a TwinButton not all functions need to be assigned. A button that only does prev/next song and causes as
 shutdown only on dual press with a minimum hold time of 2 seconds looks like this:
 
@@ -283,6 +304,10 @@ As with the input devices, every output device requires a unique, but freely cho
 The parameter ``type`` directly matches the GPIO output device class, in this case
 class `components.gpio.gpioz.core.output_devices.LED`.
 The parameters in ``kwargs`` relate to the class initialization parameters.
+
+The status LED can be switched off temporarily with the switch *Status LED* in the settings of the Web App (RPC
+command `gpio.status_led_set_off`). After a restart it is on again. While the Bluetooth pairing mode is on, it pulses
+(`gpio.status_led_pulse`), also when it was switched off. Use an `LED` or `PWMLED` (the latter pulses smoothly).
 
 The ``connect`` option is a list of functions to call to connect this device with a function inside
 the Jukebox. An output device can be used by multiple functions.

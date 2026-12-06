@@ -236,6 +236,9 @@ Topics marked _in progress_ are already in the process of implementation by comm
 - [x] `run_npm_build` script
   - [x] Must consider `export NODE_OPTIONS=--max-old-space-size=512`
 - [x] Upload audio files via WebUI <https://github.com/MiczFlor/RPi-Jukebox-RFID/issues/2138>
+- [x] Convert the audio of a YouTube link into the library via WebUI (see [YouTube converter](../builders/youtube-converter.md))
+- [x] Jukebox as Bluetooth speaker: pairing mode (Web App, button), player control from buttons (see [Bluetooth speaker](../builders/bluetooth-speaker.md))
+- [x] Status LED: switch off temporarily in the Web App, pulses in pairing mode
 
 ## Installation Procedure
 

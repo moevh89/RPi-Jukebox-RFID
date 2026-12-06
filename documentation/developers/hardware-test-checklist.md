@@ -114,6 +114,10 @@ For both a local folder card and a Spotify card, try each option and swipe the s
 - [ ] With the LED switched off, the pairing mode still pulses it, afterwards it is off again.
 - [ ] Hold both skip buttons for 5 seconds: pairing mode starts (sound, pulsing LED).
 - [ ] Press both skip buttons briefly: play/pause (when you release them).
+- [ ] Connect the phone while the log runs (`journalctl --user -u jukebox-daemon -f`): the output stays on the speakers,
+  no wrong switch (see `toggle_on_connect` in the Bluetooth speaker docs).
+- [ ] Spotify: start a card of the local library while Spotify plays on the Jukebox: Spotify stays paused (cooldown).
+- [ ] Idle shutdown: with `timers.idle_shutdown.timeout_sec` above 0, restart the daemon: the value is unchanged.
 - [ ] Power button (hold 2 s) shuts down, volume buttons change the volume, both volume buttons: 30 min shutdown timer.
 
 ## Not covered

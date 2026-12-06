@@ -86,6 +86,11 @@ playerbluetooth:
 
 ## Limits
 
+- With `pulse.toggle_on_connect: true` every new audio device that appears in PulseAudio switches the output to the
+  secondary output of the audio configuration. If none is configured, or its sink does not exist (for example a phone
+  that streams to the Jukebox), the Jukebox only logs "Could not set output" or "Sink index ... out of range" and keeps
+  the current output. If a secondary output (e.g. a Bluetooth speaker) is configured and its sink exists, a connecting
+  phone may switch to it. Set `toggle_on_connect: false` if you use the Jukebox as Bluetooth speaker only.
 - Seeking is not possible (AVRCP has no seek command).
 - *Second swipe: restart* sends "previous" to the phone, which restarts the song (or goes back one song).
 - Whether title, artist and shuffle/repeat arrive depends on the phone's player.
