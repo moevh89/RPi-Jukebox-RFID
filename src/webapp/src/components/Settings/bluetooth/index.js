@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material';
 
-import request from '../../../utils/request';
+import useRequestState from '../../../utils/useRequestState';
 
 // Seconds between status requests while the pairing mode is on
 const POLL_INTERVAL_MS = 2000;
@@ -24,18 +24,7 @@ const SettingsBluetooth = () => {
   const { t } = useTranslation();
 
   // { active: bool, seconds_left: number }
-  const [status, setStatus] = useState(undefined);
-  const [error, setError] = useState(undefined);
-
-  const run = useCallback(async (command) => {
-    const { result, error } = await request(command);
-    if (error) {
-      setError(String(error));
-      return;
-    }
-    setError(undefined);
-    setStatus(result);
-  }, []);
+  const { status, error, setError, run } = useRequestState();
 
   useEffect(() => {
     run('bluetoothPairingStatus');

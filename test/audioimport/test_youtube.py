@@ -21,7 +21,7 @@ plugs.finalize = lambda f: f
 plugs.atexit = lambda f: f
 
 from components.audioimport import youtube as yt  # noqa: E402
-from components.audioimport.upload import UploadError  # noqa: E402
+from components.audioimport.library import UploadError  # noqa: E402
 from components.audioimport.youtube import YoutubeError, YoutubeImport, check_url, find_ytdlp  # noqa: E402
 
 # The fake yt-dlp. The video id of the link chooses what it does: ok, fail, nofile, bad, hidden, slow
@@ -276,7 +276,7 @@ class TestRefusals(Base):
         self.assertIn('ffmpeg', str(ctx.exception))
 
     def test_not_enough_free_space(self):
-        with patch('components.audioimport.upload.shutil.disk_usage', return_value=MagicMock(free=10)):
+        with patch('components.audioimport.library.shutil.disk_usage', return_value=MagicMock(free=10)):
             with self.assertRaises(YoutubeError) as ctx:
                 self.yt.start(OK, 'Neu')
         self.assertIn('free space', str(ctx.exception))

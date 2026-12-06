@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -12,24 +12,13 @@ import {
   Switch,
 } from '@mui/material';
 
-import request from '../../../utils/request';
+import useRequestState from '../../../utils/useRequestState';
 
 const SettingsStatusLed = () => {
   const { t } = useTranslation();
 
   // { available: bool, muted: bool, pulsing: bool }
-  const [status, setStatus] = useState(undefined);
-  const [error, setError] = useState(undefined);
-
-  const run = useCallback(async (command, kwargs) => {
-    const { result, error } = await request(command, kwargs);
-    if (error) {
-      setError(String(error));
-      return;
-    }
-    setError(undefined);
-    setStatus(result);
-  }, []);
+  const { status, error, setError, run } = useRequestState();
 
   useEffect(() => {
     run('statusLedStatus');

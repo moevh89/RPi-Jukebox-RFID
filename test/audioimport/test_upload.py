@@ -19,8 +19,8 @@ import jukebox.plugs as plugs  # noqa: E402
 plugs.finalize = lambda f: f
 plugs.atexit = lambda f: f
 
-from components.audioimport.upload import (  # noqa: E402
-    AudioUpload, UploadError, clean_filename, clean_folder, unique_path, MAX_PARALLEL_UPLOADS, STALE_AFTER_SECONDS)
+from components.audioimport.library import UploadError, clean_filename, clean_folder, unique_path  # noqa: E402
+from components.audioimport.upload import AudioUpload, MAX_PARALLEL_UPLOADS, STALE_AFTER_SECONDS  # noqa: E402
 
 
 def wav_bytes(seconds=0.1):
@@ -153,7 +153,7 @@ class TestUpload(Base):
 
     def test_not_enough_disk_space_refused(self):
         usage = MagicMock(free=50 * 1024 * 1024)
-        with patch('components.audioimport.upload.shutil.disk_usage', return_value=usage):
+        with patch('components.audioimport.library.shutil.disk_usage', return_value=usage):
             with self.assertRaises(UploadError) as ctx:
                 self.upload.begin('A', 'song.wav', 1000)
         self.assertIn('free space', str(ctx.exception))

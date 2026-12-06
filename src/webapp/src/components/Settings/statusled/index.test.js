@@ -27,7 +27,7 @@ describe('SettingsStatusLed', () => {
 
     const toggle = await screen.findByRole('checkbox', { name: 'settings.statusled.off' });
     expect(toggle).not.toBeChecked();
-    expect(request).toHaveBeenCalledWith('statusLedStatus', undefined);
+    expect(request).toHaveBeenCalledWith('statusLedStatus');
   });
 
   it('switches the LED off and shows the new state', async () => {

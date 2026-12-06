@@ -22,8 +22,8 @@ from urllib.parse import urlparse
 
 import jukebox.plugs as plugs
 
-from .upload import (UploadError, check_free_space, clean_filename, clean_folder, destination_dir, is_audio,
-                     library_root, tmp_dir, unique_path)
+from .library import (UploadError, check_free_space, clean_filename, clean_folder, destination_dir, is_audio,
+                      library_root, tmp_dir, unique_path)
 
 logger = logging.getLogger('jb.audioimport')
 
