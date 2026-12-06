@@ -374,6 +374,28 @@ const commands = {
     method: 'abort',
   },
 
+  // YouTube conversion
+  youtubeInfo: {
+    _package: 'audioimport',
+    plugin: 'youtube',
+    method: 'info',
+  },
+  youtubeStart: {
+    _package: 'audioimport',
+    plugin: 'youtube',
+    method: 'start',
+  },
+  youtubeStatus: {
+    _package: 'audioimport',
+    plugin: 'youtube',
+    method: 'status',
+  },
+  youtubeCancel: {
+    _package: 'audioimport',
+    plugin: 'youtube',
+    method: 'cancel',
+  },
+
   // Misc
   getAppSettings: {
     _package: 'misc',

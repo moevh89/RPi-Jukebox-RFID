@@ -167,6 +167,24 @@
       },
       "done": "{{count}} Datei(en) hochgeladen. Die Bibliothek wird aktualisiert, die neue Musik erscheint gleich."
     },
+    "youtube": {
+      "open": "Musik von einem YouTube-Link hinzufügen",
+      "title": "Musik von YouTube",
+      "description": "Füge den Link zu einem YouTube-Video ein. Der Ton wird in {{format}} umgewandelt und dem Ordner hinzugefügt. Auf der Jukebox dauert das eine Weile.",
+      "link": "YouTube-Link",
+      "start": "Umwandeln",
+      "cancel": "Stoppen",
+      "close": "Schließen",
+      "downloading": "Wird heruntergeladen",
+      "converting": "Wird umgewandelt",
+      "background": "Du kannst dieses Fenster schließen, die Umwandlung läuft weiter.",
+      "done": "Hinzugefügt: {{filename}} im Ordner {{folder}}. Die Bibliothek wird aktualisiert, die Musik erscheint gleich.",
+      "cancelled": "Gestoppt. Es wurde nichts hinzugefügt.",
+      "failed": "Fehlgeschlagen: {{error}}",
+      "no-ytdlp": "Der Konverter yt-dlp ist auf der Jukebox nicht installiert. Führe ./run_update_yt_dlp.sh im Jukebox-Ordner aus.",
+      "no-ffmpeg": "ffmpeg ist auf der Jukebox nicht installiert. Installiere es mit: sudo apt install ffmpeg",
+      "rights": "Nutze das nur für Inhalte, die du kopieren darfst, zum Beispiel eigene Videos oder Inhalte mit freier Lizenz. Es gelten die Nutzungsbedingungen von YouTube und das Urheberrecht der Inhalte."
+    },
     "selector-header": {
       "title": "Wähle ein Album, einen Ordner oder einen Song aus"
     },

@@ -72,6 +72,48 @@ def unique_path(directory: Path, name: str) -> Path:
     return target
 
 
+def is_audio(path: Path) -> bool:
+    """True if the file can be read as audio. The extension of the file name must be the real one"""
+    import mutagen
+    try:
+        return mutagen.File(str(path)) is not None
+    except Exception as e:  # noqa: BLE001 - mutagen raises many kinds of errors for files that are not what they claim
+        logger.info(f"Could not read '{path.name}': {e.__class__.__name__}: {e}")
+        return False
+
+
+def library_root(library_path: Callable[[], Optional[str]]) -> Path:
+    """The music library folder. Fails with a message for the user if it is not known or does not exist"""
+    path = library_path()
+    if not path:
+        raise UploadError("The music library path is not known")
+    root = Path(path).expanduser()
+    if not root.is_dir():
+        raise UploadError("The music library folder does not exist")
+    return root
+
+
+def destination_dir(root: Path, folder: PurePosixPath) -> Path:
+    """The folder as path inside the library. Fails if it would leave the library (symbolic links)"""
+    directory = root / Path(*folder.parts)
+    if not str(directory.resolve()).startswith(str(root.resolve()) + os.sep):
+        raise UploadError(f"Invalid folder: '{folder}'")
+    return directory
+
+
+def tmp_dir(root: Path, tmp_path: Optional[str] = None) -> Path:
+    """Where unfinished files are kept: ``tmp_path``, by default ``upload_tmp`` next to the music library"""
+    tmp = Path(tmp_path).expanduser() if tmp_path else root.resolve().parent / 'upload_tmp'
+    tmp.mkdir(parents=True, exist_ok=True)
+    return tmp
+
+
+def check_free_space(root: Path, size: int) -> None:
+    """Fails if less than the reserve would remain free after ``size`` more bytes"""
+    if shutil.disk_usage(root).free - size < RESERVED_FREE_BYTES:
+        raise UploadError("Not enough free space on the Jukebox")
+
+
 class AudioUpload:
     """
     :param library_path: Function returning the path of the music library
@@ -96,25 +138,13 @@ class AudioUpload:
     # Helpers
     # ------------------------------------------------------------------
     def _root(self) -> Path:
-        path = self._library_path()
-        if not path:
-            raise UploadError("The music library path is not known")
-        root = Path(path).expanduser()
-        if not root.is_dir():
-            raise UploadError("The music library folder does not exist")
-        return root
+        return library_root(self._library_path)
 
     def _tmp_dir(self, root: Path) -> Path:
-        tmp = Path(self._tmp_path).expanduser() if self._tmp_path else root.resolve().parent / 'upload_tmp'
-        tmp.mkdir(parents=True, exist_ok=True)
-        return tmp
+        return tmp_dir(root, self._tmp_path)
 
     def _destination_dir(self, root: Path, folder: PurePosixPath) -> Path:
-        """The folder as path inside the library. Fails if it would leave the library (symbolic links)"""
-        directory = root / Path(*folder.parts)
-        if not str(directory.resolve()).startswith(str(root.resolve()) + os.sep):
-            raise UploadError(f"Invalid folder: '{folder}'")
-        return directory
+        return destination_dir(root, folder)
 
     def _drop(self, upload_id: str) -> None:
         """Forget an upload and delete its temporary file"""
@@ -176,8 +206,7 @@ class AudioUpload:
             raise UploadError(f"The file is too large (limit: {self._max_file_bytes // (1024 * 1024)} MB)")
         root = self._root()
         self._destination_dir(root, folder_path)
-        if shutil.disk_usage(root).free - size < RESERVED_FREE_BYTES:
-            raise UploadError("Not enough free space on the Jukebox")
+        check_free_space(root, size)
         with self._lock:
             self._drop_stale()
             if len(self._uploads) >= MAX_PARALLEL_UPLOADS:
@@ -218,23 +247,17 @@ class AudioUpload:
     @plugs.tag
     def finish(self, upload_id: str) -> Dict[str, str]:
         """Complete an upload: check the file and move it into its folder"""
-        import mutagen
         with self._lock:
             upload = self._get(upload_id)
             if upload['received'] != upload['size']:
                 received, size = upload['received'], upload['size']
                 self._drop(upload_id)
                 raise UploadError(f"Incomplete: {received} of {size} bytes received")
-            try:
-                # The temporary file has no extension: mutagen needs the real one to recognise some formats
-                checked = upload['tmp_file'].with_name(upload['tmp_file'].name + Path(upload['filename']).suffix)
-                upload['tmp_file'].rename(checked)
-                upload['tmp_file'] = checked
-                valid = mutagen.File(str(checked)) is not None
-            except Exception as e:  # noqa: BLE001 - any failure to read the file means it is not usable
-                logger.info(f"Could not read '{upload['filename']}': {e.__class__.__name__}: {e}")
-                valid = False
-            if not valid:
+            # The temporary file has no extension: mutagen needs the real one to recognise some formats
+            checked = upload['tmp_file'].with_name(upload['tmp_file'].name + Path(upload['filename']).suffix)
+            upload['tmp_file'].rename(checked)
+            upload['tmp_file'] = checked
+            if not is_audio(checked):
                 filename = upload['filename']
                 self._drop(upload_id)
                 raise UploadError(f"'{filename}' is not a readable audio file")

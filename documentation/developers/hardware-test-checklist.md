@@ -97,6 +97,16 @@ For both a local folder card and a Spotify card, try each option and swipe the s
 - [ ] **Cancel** during an upload: the rest is skipped, `shared/upload_tmp` is empty afterwards
 - [ ] The folder can be played by card, resume and shuffle work like for folders copied by Samba
 
+## 9. YouTube converter (Library, YouTube icon)
+
+- [ ] Without `yt-dlp` the window shows the hint to run `./run_update_yt_dlp.sh`. After the script, it works without restart
+- [ ] A short video you may use: progress while downloading, then "converting", then the file is in the folder
+- [ ] The result plays, title and artist are filled (metadata), the temporary folder `shared/upload_tmp` is empty
+- [ ] Closing the window during the conversion: it continues, opening the window again shows it
+- [ ] **Stop** during the conversion: nothing is added, no `yt-dlp` or `ffmpeg` process stays (`pgrep -a ffmpeg`)
+- [ ] A link that is not YouTube, and a playlist link, are handled with a clear message / only the first video
+- [ ] Conversion running while a folder plays: the music does not stutter too much (Raspberry Pi 3)
+
 ## Not covered
 
 Raspberry Pi 1 / Zero 1 (ARMv6): Spotify is not supported there.

@@ -167,6 +167,24 @@
       },
       "done": "{{count}} file(s) uploaded. The library is updating, new music shows up in a moment."
     },
+    "youtube": {
+      "open": "Add music from a YouTube link",
+      "title": "Music from YouTube",
+      "description": "Paste a link to a YouTube video. Its audio is converted to {{format}} and added to the folder. This takes a while on the Jukebox.",
+      "link": "YouTube link",
+      "start": "Convert",
+      "cancel": "Stop",
+      "close": "Close",
+      "downloading": "Downloading",
+      "converting": "Converting",
+      "background": "You can close this window, the conversion continues.",
+      "done": "Added: {{filename}} in the folder {{folder}}. The library is updating, the music shows up in a moment.",
+      "cancelled": "Stopped. Nothing was added.",
+      "failed": "Failed: {{error}}",
+      "no-ytdlp": "The converter yt-dlp is not installed on the Jukebox. Run ./run_update_yt_dlp.sh in the Jukebox folder.",
+      "no-ffmpeg": "ffmpeg is not installed on the Jukebox. Install it with: sudo apt install ffmpeg",
+      "rights": "Use this only for content you are allowed to copy, for example your own videos or content with a free license. The terms of use of YouTube and the copyright of the content apply."
+    },
     "selector-header": {
       "title": "Select an album, folder or song"
     },

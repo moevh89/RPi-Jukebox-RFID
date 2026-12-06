@@ -133,6 +133,21 @@ audioimport:
     enable: true
     # Largest accepted file in megabytes
     max_file_mb: 500
+  youtube:
+    # Convert the audio of a YouTube video into the music library (needs yt-dlp and ffmpeg, see documentation)
+    enable: true
+    # Path of yt-dlp. Empty: look in the PATH and in shared/tools/yt-dlp
+    ytdlp_path: ''
+    # Format of the result: mp3, m4a, opus, flac, wav ... (the conversion takes a while on a Raspberry Pi)
+    audio_format: mp3
+    # 0 (best) ... 10 (worst)
+    audio_quality: '0'
+    # JavaScript runtime for yt-dlp, e.g. node (needs Node.js 22 or newer). Empty: not used
+    js_runtime: ''
+    # Longer videos and live streams are refused
+    max_duration_minutes: 180
+    # A conversion that takes longer is stopped
+    max_job_minutes: 30
 rpc:
   tcp_port: 5555
   websocket_port: 5556

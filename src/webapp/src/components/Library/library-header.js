@@ -17,8 +17,10 @@ import {
 
 import SearchIcon from '@mui/icons-material/Search';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import YouTubeIcon from '@mui/icons-material/YouTube';
 
 import UploadDialog from './upload/upload-dialog';
+import YoutubeDialog from './youtube/youtube-dialog';
 
 const LibraryHeader = ({ handleMusicFilter, musicFilter }) => {
   const { search: urlSearch } = useLocation();
@@ -27,6 +29,7 @@ const LibraryHeader = ({ handleMusicFilter, musicFilter }) => {
   const { t } = useTranslation();
   const [showSearchInput, setShowSearchInput] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [showYoutube, setShowYoutube] = useState(false);
 
   const getCurrentView = () => (
     view.startsWith('folders') ? 'folders' : 'albums'
@@ -64,8 +67,16 @@ const LibraryHeader = ({ handleMusicFilter, musicFilter }) => {
           >
             <UploadFileIcon />
           </IconButton>
+          <IconButton
+            aria-label={t('library.youtube.open')}
+            onClick={() => setShowYoutube(true)}
+            title={t('library.youtube.open')}
+          >
+            <YouTubeIcon />
+          </IconButton>
         </Stack>
         <UploadDialog open={showUpload} onClose={() => setShowUpload(false)} />
+        <YoutubeDialog open={showYoutube} onClose={() => setShowYoutube(false)} />
         {showSearchInput &&
           <TextField
             id="library-search"

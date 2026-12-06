@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Dialog,
@@ -14,11 +13,10 @@ import {
   List,
   ListItem,
   ListItemText,
-  TextField,
   Typography,
 } from '@mui/material';
 
-import request from '../../../utils/request';
+import FolderField from './folder-field';
 import { uploadFile } from './upload-file';
 
 const ACCEPTED_TYPES = '.mp3,.m4a,.aac,.ogg,.oga,.opus,.flac,.wav,.wma';
@@ -26,23 +24,12 @@ const ACCEPTED_TYPES = '.mp3,.m4a,.aac,.ogg,.oga,.opus,.flac,.wav,.wma';
 const UploadDialog = ({ open, onClose }) => {
   const { t } = useTranslation();
 
-  const [folders, setFolders] = useState([]);
   const [folder, setFolder] = useState('');
   // [{ file, status: 'pending' | 'uploading' | 'done' | 'error' | 'aborted', progress, message }]
   const [items, setItems] = useState([]);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
   const abortRequested = useRef(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const fetchFolders = async () => {
-      const { result } = await request('uploadListFolders');
-      // Without the list, a folder can still be typed in
-      if (Array.isArray(result)) setFolders(result);
-    };
-    fetchFolders();
-  }, [open]);
 
   const update = (index, changes) => setItems(
     (current) => current.map((item, i) => (i === index ? { ...item, ...changes } : item))
@@ -97,22 +84,7 @@ const UploadDialog = ({ open, onClose }) => {
     <Dialog open={open} onClose={running ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>{t('library.upload.title')}</DialogTitle>
       <DialogContent>
-        <Autocomplete
-          freeSolo
-          options={folders}
-          inputValue={folder}
-          onInputChange={(event, value) => setFolder(value || '')}
-          disabled={running}
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              label={t('library.upload.folder')}
-              helperText={t('library.upload.folder-help')}
-              margin="normal"
-              fullWidth
-            />
-          )}
-        />
+        <FolderField value={folder} onChange={setFolder} disabled={running} />
         <Button variant="outlined" component="label" disabled={running} sx={{ marginBottom: 1 }}>
           {t('library.upload.select')}
           <input
