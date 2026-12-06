@@ -135,6 +135,10 @@ The Jukebox looks for Spotify playing on its device every `playerspotify.idle_po
 `0` switches this off). Every look is a request to Spotify, which limits the number of requests. If Spotify reports
 that limit, the Jukebox pauses all requests for the time Spotify asks for (see the log).
 
+After the Jukebox stopped Spotify itself (for example because a local card started), it does not take Spotify over
+again for `playerspotify.takeover_cooldown` seconds (default 15). Spotify may still report "playing" for a moment,
+which would look like a start from outside and stop the local music again.
+
 ## Troubleshooting
 
 - **The log says "Spotify device ... not found"**: librespot is not running or not logged in, or its name differs from

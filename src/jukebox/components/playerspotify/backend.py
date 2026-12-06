@@ -116,15 +116,21 @@ class SpotifyBackend(ExternalPlayerBackend):
     :param clock: Time source in seconds, replaceable for tests
     :param idle_poll_interval: Seconds between checks whether Spotify was started on our device from outside (e.g. in
         the Spotify app) while Spotify is not in control. 0 switches the check off
+    :param takeover_cooldown: Seconds after the Jukebox stopped Spotify itself (e.g. because a local card started) in
+        which Spotify is not taken over again. Spotify may still report 'playing' for a moment, which would otherwise
+        look like a start from outside. 0 switches the cooldown off
     """
     name = 'spotify'
 
     def __init__(self, sp, device_name: str, player_ctrl, publish: Callable[[str, Dict[str, Any]], None],
-                 clock: Callable[[], float] = time.monotonic, idle_poll_interval: float = 5.0):
+                 clock: Callable[[], float] = time.monotonic, idle_poll_interval: float = 5.0,
+                 takeover_cooldown: float = 15.0):
         self._sp = sp
         self._clock = clock
         self._idle_poll_interval = idle_poll_interval
+        self._takeover_cooldown = takeover_cooldown
         self._next_idle_poll = 0.0
+        self._no_takeover_until = 0.0
         self._pause_until = 0.0
         self._device_name = device_name
         self._player_ctrl = player_ctrl
@@ -327,6 +333,7 @@ class SpotifyBackend(ExternalPlayerBackend):
 
     def stop(self) -> None:
         # Spotify knows no stop, only pause
+        self._no_takeover_until = self._clock() + self._takeover_cooldown
         self._command('pause_playback')
 
     def pause(self, state: int = 1) -> None:
@@ -399,7 +406,7 @@ class SpotifyBackend(ExternalPlayerBackend):
         if self._player_ctrl is None or self._idle_poll_interval <= 0:
             return
         now = self._clock()
-        if now < self._next_idle_poll:
+        if now < self._next_idle_poll or now < self._no_takeover_until:
             return
         self._next_idle_poll = now + self._idle_poll_interval
         try:

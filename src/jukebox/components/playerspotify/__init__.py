@@ -44,9 +44,10 @@ def finalize():
     # Both plugins are always available, so Spotify can be set up (and switched off again) at runtime from the Web App.
     # The backend does nothing until the settings are complete and the login has been done
     idle_poll_interval = cfg.setndefault('playerspotify', 'idle_poll_interval', value=5.0)
+    takeover_cooldown = cfg.setndefault('playerspotify', 'takeover_cooldown', value=15.0)
     backend = SpotifyBackend(None, device_name, player_ctrl,
                              lambda topic, payload: publishing.get_publisher().send(topic, payload),
-                             idle_poll_interval=idle_poll_interval)
+                             idle_poll_interval=idle_poll_interval, takeover_cooldown=takeover_cooldown)
     plugs.register(backend, name='ctrl', package=package)
     config = SpotifyConfig(cfg, backend, player_ctrl)
     plugs.register(config, name='config', package=package)

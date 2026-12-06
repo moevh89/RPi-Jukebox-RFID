@@ -116,6 +116,9 @@ playerspotify:
   # Spotify is not in control. Then the Jukebox takes over: MPD pauses, Web App and buttons control Spotify.
   # 0 switches it off. A low value uses more of the Spotify request limit.
   idle_poll_interval: 5.0
+  # Seconds after the Jukebox stopped Spotify itself (e.g. a local card started) in which Spotify is not taken over
+  # again, because Spotify may still report 'playing' for a moment. 0 switches it off.
+  takeover_cooldown: 15.0
 playerbluetooth:
   # Control of music a phone streams to the Jukebox over Bluetooth (Jukebox as Bluetooth speaker):
   # play, pause, next, previous, shuffle and repeat from GPIO buttons, RFID cards or the Web App act on the phone.

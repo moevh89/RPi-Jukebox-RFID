@@ -542,6 +542,37 @@ class TestTakeover(BackendTestCase):
         self.backend.poll_status()
         self.player.backend_started.assert_not_called()
 
+    def test_does_not_take_back_what_it_stopped_itself(self):
+        # MPD starts a card and stops Spotify: Spotify may still report 'playing' for a moment
+        self.backend.stop()
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        self.clock.now += 5
+        self.backend.poll_status()
+        self.player.backend_started.assert_not_called()
+        self.sp.current_playback.assert_not_called()
+
+    def test_takes_over_again_after_the_cooldown(self):
+        self.backend.stop()
+        self.clock.now += 15.1
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        self.player.backend_started.assert_called_once_with(self.backend)
+
+    def test_cooldown_is_configurable_and_can_be_off(self):
+        backend = SpotifyBackend(self.sp, 'Phoniebox', self.player, self.publish, clock=self.clock,
+                                 idle_poll_interval=5, takeover_cooldown=0)
+        backend.stop()
+        self.sp.current_playback.return_value = playback()
+        backend.poll_status()
+        self.player.backend_started.assert_called_once_with(backend)
+
+    def test_pause_does_not_start_the_cooldown(self):
+        self.backend.pause(1)
+        self.sp.current_playback.return_value = playback()
+        self.backend.poll_status()
+        self.player.backend_started.assert_called_once_with(self.backend)
+
     def test_card_swipe_after_takeover_is_a_first_swipe(self):
         self.sp.current_playback.return_value = playback()
         self.backend.poll_status()
