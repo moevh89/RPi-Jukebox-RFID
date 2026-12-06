@@ -87,6 +87,18 @@ class IdleShutdownTimer:
         cfg.setn('timers', 'idle_shutdown', 'timeout_sec', value=wait_seconds)
         plugin.call_ignore_errors('timers', 'private_timer_idle_check', 'start')
 
+    def stop_timers(self):
+        """Stops the running timers, but keeps the setting in jukebox.yaml (used when the Jukebox closes down)"""
+        for timer in (self.private_timer_idle_check, self.private_timer_idle_shutdown):
+            if timer is not None:
+                timer.cancel()
+
+    @property
+    def timer_threads(self):
+        """The threads of the private timers, as far as they exist"""
+        return [t.timer_thread for t in (self.private_timer_idle_check, self.private_timer_idle_shutdown)
+                if t is not None and t.timer_thread is not None]
+
     @plugin.tag
     def cancel(self):
         """Cancels all idle timers and disables idle shutdown in jukebox.yaml"""

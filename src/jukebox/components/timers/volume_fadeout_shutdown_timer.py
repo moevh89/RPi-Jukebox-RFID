@@ -156,6 +156,12 @@ class VolumeFadoutAndShutdown:
         self.shutdown_timer.start()
         self.fadeout_start_timer.start()
 
+    @property
+    def timer_threads(self):
+        """The threads of the timers, as far as they exist"""
+        return [t.timer_thread for t in (self.shutdown_timer, self.fadeout_start_timer, self.fadeout_timer)
+                if t is not None and t.timer_thread is not None]
+
     @plugin.tag
     def cancel(self):
         """Cancel all active timers"""

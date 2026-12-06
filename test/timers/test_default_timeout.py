@@ -2,7 +2,7 @@
 """
 import sys
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 # zmq is hard to install for CI (see issue #2050): mock the publisher
 sys.modules['jukebox.publishing'] = MagicMock()
@@ -153,3 +153,60 @@ class TestFinalizeWiring(unittest.TestCase):
             timers.timer_fade_volume.start(1500)
             timers.timer_fade_volume.cancel()
         self.assertEqual(self.cfg.data['timers']['volume_fadeout']['default_timeout_sec'], 1500)
+
+
+class TestAtexit(unittest.TestCase):
+    def setUp(self):
+        self.saved = {n: getattr(timers, n) for n in ('timer_shutdown', 'timer_stop_player', 'timer_fade_volume',
+                                                      'timer_idle_shutdown') if hasattr(timers, n)}
+
+    def tearDown(self):
+        for name in ('timer_shutdown', 'timer_stop_player', 'timer_fade_volume', 'timer_idle_shutdown'):
+            if name in self.saved:
+                setattr(timers, name, self.saved[name])
+            elif hasattr(timers, name):
+                delattr(timers, name)
+
+    def test_without_created_timers_it_does_nothing(self):
+        for name in self.saved:
+            delattr(timers, name)
+        self.assertEqual(timers.atexit(), [])
+
+    def test_stops_every_timer_and_returns_their_threads(self):
+        shutdown = MagicMock(spec=['cancel', 'timer_thread'], timer_thread='t1')
+        stop_player = MagicMock(spec=['cancel', 'timer_thread'], timer_thread=None)
+        fade = MagicMock(spec=['cancel', 'timer_threads'], timer_threads=['t2', 't3'])
+        idle = MagicMock(spec=timers.IdleShutdownTimer)
+        idle.timer_threads = ['t4']
+        timers.timer_shutdown, timers.timer_stop_player = shutdown, stop_player
+        timers.timer_fade_volume, timers.timer_idle_shutdown = fade, idle
+
+        self.assertEqual(timers.atexit(), ['t1', 't2', 't3', 't4'])
+
+        shutdown.cancel.assert_called_once()
+        stop_player.cancel.assert_called_once()
+        fade.cancel.assert_called_once()
+        idle.stop_timers.assert_called_once()
+
+    def test_idle_shutdown_setting_survives_closing_down(self):
+        cfg = FakeCfg()
+        cfg.setn('timers', 'idle_shutdown', 'timeout_sec', value=900)
+        with patch('components.timers.idle_shutdown_timer.cfg', cfg), \
+                patch('components.timers.idle_shutdown_timer.plugin.register'), \
+                patch('components.timers.idle_shutdown_timer.plugin.call', return_value={}):
+            idle = timers.IdleShutdownTimer(package='timers', idle_timeout=0)
+            timers.timer_idle_shutdown = idle
+            timers.timer_shutdown = timers.timer_stop_player = timers.timer_fade_volume = MagicMock(
+                spec=['cancel', 'timer_thread'], timer_thread=None)
+            timers.atexit()
+        self.assertEqual(cfg.data['timers']['idle_shutdown']['timeout_sec'], 900)
+
+    def test_cancel_by_request_still_disables_idle_shutdown_in_config(self):
+        cfg = FakeCfg()
+        cfg.setn('timers', 'idle_shutdown', 'timeout_sec', value=900)
+        with patch('components.timers.idle_shutdown_timer.cfg', cfg), \
+                patch('components.timers.idle_shutdown_timer.plugin.register'), \
+                patch('components.timers.idle_shutdown_timer.plugin.call', return_value={}), \
+                patch('components.timers.idle_shutdown_timer.plugin.call_ignore_errors'):
+            timers.IdleShutdownTimer(package='timers', idle_timeout=0).cancel()
+        self.assertEqual(cfg.data['timers']['idle_shutdown']['timeout_sec'], 0)

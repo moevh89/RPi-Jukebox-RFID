@@ -102,23 +102,26 @@ def finalize():
     # MPD
 
 
+def _timers_present():
+    """The timers created by finalize (none of them exists if finalize failed)"""
+    names = ('timer_shutdown', 'timer_stop_player', 'timer_fade_volume', 'timer_idle_shutdown')
+    return [globals()[name] for name in names if name in globals()]
+
+
 @plugin.atexit
 def atexit(**ignored_kwargs):
-    global timer_shutdown
-    timer_shutdown.cancel()
-    global timer_stop_player
-    timer_stop_player.cancel()
-    global timer_fade_volume
-    timer_fade_volume.cancel()
-    global timer_idle_shutdown
-    timer_idle_shutdown.cancel()
-    global timer_idle_check
-    timer_idle_check.cancel()
-    ret = [
-        timer_shutdown.timer_thread,
-        timer_stop_player.timer_thread,
-        timer_fade_volume.timer_thread,
-        timer_idle_shutdown.timer_thread,
-        timer_idle_check.timer_thread
-    ]
-    return ret
+    """Stop all timers and return their threads, so the caller can wait for them
+
+    The idle shutdown setting is kept in the configuration: stopping the timers on exit is not a request to disable it.
+    """
+    threads = []
+    for timer in _timers_present():
+        if isinstance(timer, IdleShutdownTimer):
+            timer.stop_timers()
+        else:
+            timer.cancel()
+        if hasattr(timer, 'timer_threads'):
+            threads += timer.timer_threads
+        elif getattr(timer, 'timer_thread', None) is not None:
+            threads.append(timer.timer_thread)
+    return threads
