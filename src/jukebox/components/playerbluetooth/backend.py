@@ -62,16 +62,21 @@ class BluetoothBackend(ExternalPlayerBackend):
     :param clock: Time source in seconds, replaceable for tests
     :param takeover_cooldown: Seconds after our own stop in which a phone that still reports 'playing' is not taken
         over again
+    :param on_connected: Called with the device name when a device connects (not for devices that were already
+        connected when the first status was read)
     """
     name = 'bluetooth'
 
     def __init__(self, client, player_ctrl, publish: Callable[[str, Dict[str, Any]], None],
-                 clock: Callable[[], float] = time.monotonic, takeover_cooldown: float = 5.0):
+                 clock: Callable[[], float] = time.monotonic, takeover_cooldown: float = 5.0,
+                 on_connected: Optional[Callable[[str], None]] = None):
         self._client = client
         self._player_ctrl = player_ctrl
         self._publish = publish
         self._clock = clock
         self._takeover_cooldown = takeover_cooldown
+        self._on_connected = on_connected
+        self._known_connected: Optional[set] = None
         self._cooldown_until = 0.0
         self._lock = threading.RLock()
         self._path: Optional[str] = None
@@ -86,16 +91,35 @@ class BluetoothBackend(ExternalPlayerBackend):
     def _is_active(self) -> bool:
         return self._player_ctrl is not None and self._player_ctrl.active_backend is self
 
-    def _read_players(self) -> Dict[str, Dict[str, Any]]:
+    def _snapshot(self):
+        """Players and connected devices. ``connected`` is None if BlueZ cannot be read"""
         try:
-            players = self._client.players()
+            players, connected = self._client.snapshot()
         except BluezError as e:
             if not self._unavailable_logged:
                 logger.info(f"Bluetooth media players cannot be read: {e}")
                 self._unavailable_logged = True
-            return {}
+            return {}, None
         self._unavailable_logged = False
-        return players
+        return players, connected
+
+    def _read_players(self) -> Dict[str, Dict[str, Any]]:
+        return self._snapshot()[0]
+
+    def _note_connections(self, connected: Optional[Dict[str, str]]) -> None:
+        """Tell the owner about devices that connected since the last look. The very first look only takes note"""
+        if connected is None:
+            return
+        known, self._known_connected = self._known_connected, set(connected)
+        if known is None or self._on_connected is None:
+            return
+        new = sorted(name for path, name in connected.items() if path not in known)
+        if new:
+            logger.info(f"Bluetooth device connected: {', '.join(new)}")
+            try:
+                self._on_connected(new[0])
+            except Exception as e:  # noqa: BLE001 - a failing notification must not stop the status polling
+                logger.error(f"Notification about the connected device failed: {e.__class__.__name__}: {e}")
 
     def _select(self, players: Dict[str, Dict[str, Any]]) -> Optional[str]:
         """The player to follow: the one we know, else one that is playing, else any"""
@@ -206,7 +230,8 @@ class BluetoothBackend(ExternalPlayerBackend):
         """
         if self._player_ctrl is None:
             return
-        players = self._read_players()
+        players, connected = self._snapshot()
+        self._note_connections(connected)
         path = self._select(players)
         props = players.get(path) if path is not None else None
 

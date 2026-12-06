@@ -123,6 +123,10 @@ playerbluetooth:
   enable: true
   # Seconds between checks of the phone's player status
   status_poll_interval: 1.0
+  # Sounds when a device connects and when the pairing mode starts (wav files, empty means silent).
+  # Played with the jingle volume
+  connected_sound: ../../resources/audio/bluetooth_connected.wav
+  pairing_sound: ../../resources/audio/bluetooth_pairing.wav
 audioimport:
   upload:
     # Upload of audio files from the Web App into the music library

@@ -43,6 +43,13 @@ class TestClient(DBusTestCase):
         self.assertEqual(props['Track'], {'Title': 'Song', 'Artist': 'Artist', 'Duration': 200000})
         self.assertEqual(props['DeviceName'], 'Pixel 8')
 
+    def test_snapshot_gives_players_and_connected_devices(self):
+        players, connected = self.client.snapshot()
+        self.assertEqual(list(players), [PLAYER])
+        self.assertEqual(connected, {DEVICE: 'Pixel 8'})
+        self.bluez.device['Connected'] = ('b', False)
+        self.assertEqual(self.client.snapshot()[1], {})
+
     def test_no_player(self):
         self.bluez.has_player = False
         self.assertEqual(self.client.players(), {})
@@ -107,6 +114,27 @@ class TestPairing(DBusTestCase):
         self.assertEqual(self.bluez.agent[1], AGENT_PATH)
         self.assertIn(('/org/bluez', 'org.bluez.AgentManager1', 'RequestDefaultAgent', (AGENT_PATH,)),
                       self.bluez.calls)
+
+    def test_sound_when_pairing_mode_starts_but_not_when_extended(self):
+        started = MagicMock()
+        self.pairing._on_started = started
+        self.pairing.start_pairing(60)
+        started.assert_called_once()
+        self.pairing.start_pairing(60)
+        started.assert_called_once()
+
+    def test_no_sound_if_pairing_mode_cannot_start(self):
+        started = MagicMock()
+        client = BluezMediaClient(bus='unix:path=/nonexistent/socket')
+        pairing = BluetoothPairing(client, client_factory=lambda: BluezMediaClient(bus='unix:path=/nonexistent/socket'),
+                                   on_started=started)
+        with self.assertRaises(BluezError):
+            pairing.start_pairing(60)
+        started.assert_not_called()
+
+    def test_failing_sound_does_not_break_pairing_mode(self):
+        self.pairing._on_started = MagicMock(side_effect=RuntimeError('no sound card'))
+        self.assertTrue(self.pairing.start_pairing(60)['active'])
 
     def test_stop_restores_everything(self):
         self.pairing.start_pairing(60)

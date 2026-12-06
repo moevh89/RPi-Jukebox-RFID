@@ -45,7 +45,8 @@ class FakeBluez(threading.Thread):
         self.agent = None  # (sender, path)
         self.adapter = {'Pairable': ('b', False), 'Discoverable': ('b', False),
                         'DiscoverableTimeout': ('u', 180), 'PairableTimeout': ('u', 0)}
-        self.device = {'Alias': ('s', 'Pixel 8'), 'Paired': ('b', True), 'Trusted': ('b', True)}
+        self.device = {'Alias': ('s', 'Pixel 8'), 'Paired': ('b', True), 'Trusted': ('b', True),
+                       'Connected': ('b', True)}
         self.new_device = None
         self.player = {'Status': ('s', 'paused'), 'Position': ('u', 1000), 'Shuffle': ('s', 'off'),
                        'Repeat': ('s', 'off'), 'Device': ('o', DEVICE),

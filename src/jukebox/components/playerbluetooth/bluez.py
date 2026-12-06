@@ -88,14 +88,8 @@ class BluezMediaClient:
         body = self._call(address, 'GetManagedObjects')
         return unwrap(body[0]) if body else {}
 
-    def players(self) -> Dict[str, Dict[str, Any]]:
-        """
-        All Bluetooth media players currently known to BlueZ
-
-        :return: ``{object_path: properties}``. The properties are those of ``MediaPlayer1`` (Status, Track, Position,
-            Shuffle, Repeat, ...) plus ``DeviceName``, the alias of the connected device
-        """
-        objects = self._objects()
+    @staticmethod
+    def _players_from(objects: Dict[str, Dict[str, Dict[str, Any]]]) -> Dict[str, Dict[str, Any]]:
         result = {}
         for path, interfaces in objects.items():
             if IFACE_PLAYER not in interfaces:
@@ -105,6 +99,29 @@ class BluezMediaClient:
             props['DeviceName'] = device.get('Alias') or device.get('Name') or ''
             result[path] = props
         return result
+
+    def players(self) -> Dict[str, Dict[str, Any]]:
+        """
+        All Bluetooth media players currently known to BlueZ
+
+        :return: ``{object_path: properties}``. The properties are those of ``MediaPlayer1`` (Status, Track, Position,
+            Shuffle, Repeat, ...) plus ``DeviceName``, the alias of the connected device
+        """
+        return self._players_from(self._objects())
+
+    def snapshot(self):
+        """
+        The media players (see :meth:`players`) and the connected devices, from one request
+
+        :return: Tuple of ``players`` and ``connected``, with ``connected`` as ``{object_path: device name}``
+        """
+        objects = self._objects()
+        connected = {}
+        for path, interfaces in objects.items():
+            device = interfaces.get(IFACE_DEVICE)
+            if device and device.get('Connected'):
+                connected[path] = device.get('Alias') or device.get('Name') or path
+        return self._players_from(objects), connected
 
     def devices(self) -> Dict[str, Dict[str, Any]]:
         """All Bluetooth devices known to BlueZ: ``{object_path: Device1 properties}``"""

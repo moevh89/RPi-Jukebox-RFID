@@ -39,12 +39,21 @@ later.
 The same from the command line: `bluetooth.pairing.start_pairing` (optional argument `timeout` in seconds, 10 to 600),
 `bluetooth.pairing.stop_pairing` and `bluetooth.pairing.pairing_status`.
 
+## Sounds
+
+A short sound tells you when the pairing mode starts and when a device connects. A device that is already connected
+when the Jukebox starts does not trigger a sound. The sounds are played like the start-up sound, with the jingle volume.
+They are `resources/audio/bluetooth_pairing.wav` and `bluetooth_connected.wav`. Use other wav files, or an empty
+value for silence, in the configuration.
+
 ## Configuration
 
 ```yaml
 playerbluetooth:
   enable: true
   status_poll_interval: 1.0
+  connected_sound: ../../resources/audio/bluetooth_connected.wav
+  pairing_sound: ../../resources/audio/bluetooth_pairing.wav
 ```
 
 ## Limits

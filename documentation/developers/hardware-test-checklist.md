@@ -78,6 +78,7 @@ For both a local folder card and a Spotify card, try each option and swipe the s
 
 - [ ] `systemctl is-active bluetooth` is `active` and `pip show jeepney` works in the Jukebox's virtual environment
 - [ ] **Start pairing mode** shows the countdown. The box is visible on the phone and pairs without a PIN
+- [ ] A sound plays when the pairing mode starts, and another one when the phone connects
 - [ ] After the countdown (or **Stop pairing mode**) the box is no longer visible and a second phone cannot pair
 - [ ] Music from the phone plays on the box. The player shows title and artist
 - [ ] GPIO buttons play, pause, next and previous act on the phone. The volume buttons change the loudness

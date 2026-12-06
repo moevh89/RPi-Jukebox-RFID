@@ -11,7 +11,8 @@ player. Volume is not affected, it always acts on the Jukebox's audio output.
 
 Needs the Python package ``jeepney`` and a running BlueZ (``bluetooth.service``). Without them the plugin does nothing.
 The pairing mode (``bluetooth.pairing.start_pairing``, a button in the Web App's settings) makes the Jukebox visible
-for a few minutes so a phone can pair with it.
+for a few minutes so a phone can pair with it. A sound tells when the pairing mode starts and when a device connects
+(``playerbluetooth.pairing_sound`` and ``playerbluetooth.connected_sound``, empty means silent).
 
 Switch it off with ``playerbluetooth.enable: false``.
 """
@@ -30,6 +31,14 @@ from .pairing import BluetoothPairing
 
 logger = logging.getLogger('jb.playerbluetooth')
 cfg = jukebox.cfghandler.get_handler('jukebox')
+
+
+def play_sound(setting: str) -> None:
+    """Play the sound file configured as ``playerbluetooth.<setting>`` (nothing if it is empty)"""
+    path = cfg.getn('playerbluetooth', setting, default=None)
+    if path:
+        plugs.call_ignore_errors('jingle', 'play', args=[path], as_thread=True, thread_name='BluetoothSound')
+
 
 backend: Optional[BluetoothBackend] = None
 pairing: Optional[BluetoothPairing] = None
@@ -54,14 +63,17 @@ def finalize():
         return
 
     poll_interval = cfg.setndefault('playerbluetooth', 'status_poll_interval', value=1.0)
+    cfg.setndefault('playerbluetooth', 'connected_sound', value='../../resources/audio/bluetooth_connected.wav')
+    cfg.setndefault('playerbluetooth', 'pairing_sound', value='../../resources/audio/bluetooth_pairing.wav')
     package = plugs.loaded_as(__name__)
     player_ctrl = plugs.get('player', 'ctrl')
 
     client = BluezMediaClient()
     backend = BluetoothBackend(client, player_ctrl,
-                               lambda topic, payload: publishing.get_publisher().send(topic, payload))
+                               lambda topic, payload: publishing.get_publisher().send(topic, payload),
+                               on_connected=lambda name: play_sound('connected_sound'))
     plugs.register(backend, name='ctrl', package=package)
-    pairing = BluetoothPairing(client)
+    pairing = BluetoothPairing(client, on_started=lambda: play_sound('pairing_sound'))
     plugs.register(pairing, name='pairing', package=package)
     player_ctrl.register_backend(backend)
 

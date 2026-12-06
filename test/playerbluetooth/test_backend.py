@@ -29,6 +29,7 @@ def player(status='playing', **extra):
 class FakeClient:
     def __init__(self):
         self.current = {}
+        self.connected = {}
         self.calls = []
         self.error = None
 
@@ -36,6 +37,9 @@ class FakeClient:
         if self.error:
             raise self.error
         return dict(self.current)
+
+    def snapshot(self):
+        return self.players(), dict(self.connected)
 
     def command(self, path, method):
         if self.error:
@@ -66,8 +70,9 @@ class Base(unittest.TestCase):
         self.ctrl = FakePlayerCtrl()
         self.publish = MagicMock()
         self.now = 1000.0
+        self.on_connected = MagicMock()
         self.backend = BluetoothBackend(self.client, self.ctrl, self.publish, clock=lambda: self.now,
-                                        takeover_cooldown=5.0)
+                                        takeover_cooldown=5.0, on_connected=self.on_connected)
 
     def activate(self):
         self.client.current = {PATH: player()}
@@ -168,6 +173,69 @@ class TestTakeover(Base):
         self.client.current = {PATH: player()}
         backend.poll_status()
         self.publish.assert_not_called()
+
+
+PHONE = '/org/bluez/hci0/dev_94_45_60_B0_CA_71'
+
+
+class TestConnectionNotice(Base):
+    def test_first_look_only_takes_note(self):
+        self.client.connected = {PHONE: 'Pixel 8'}
+        self.backend.poll_status()
+        self.on_connected.assert_not_called()
+
+    def test_new_device_is_announced_once(self):
+        self.backend.poll_status()
+        self.client.connected = {PHONE: 'Pixel 8'}
+        self.backend.poll_status()
+        self.backend.poll_status()
+        self.on_connected.assert_called_once_with('Pixel 8')
+
+    def test_reconnect_is_announced_again(self):
+        self.backend.poll_status()
+        self.client.connected = {PHONE: 'Pixel 8'}
+        self.backend.poll_status()
+        self.client.connected = {}
+        self.backend.poll_status()
+        self.client.connected = {PHONE: 'Pixel 8'}
+        self.backend.poll_status()
+        self.assertEqual(self.on_connected.call_count, 2)
+
+    def test_disconnect_is_silent(self):
+        self.client.connected = {PHONE: 'Pixel 8'}
+        self.backend.poll_status()
+        self.client.connected = {}
+        self.backend.poll_status()
+        self.on_connected.assert_not_called()
+
+    def test_two_devices_at_once_give_one_notice(self):
+        self.backend.poll_status()
+        self.client.connected = {PHONE: 'Pixel 8', '/dev2': 'Kopfhörer'}
+        self.backend.poll_status()
+        self.on_connected.assert_called_once()
+
+    def test_bluez_glitch_does_not_announce_the_device_again(self):
+        self.client.connected = {PHONE: 'Pixel 8'}
+        self.backend.poll_status()
+        self.client.error = BluezError("glitch")
+        self.backend.poll_status()
+        self.client.error = None
+        self.backend.poll_status()
+        self.on_connected.assert_not_called()
+
+    def test_failing_notice_does_not_stop_polling(self):
+        self.on_connected.side_effect = RuntimeError('no sound card')
+        self.backend.poll_status()
+        self.client.connected = {PHONE: 'Pixel 8'}
+        self.client.current = {PATH: player()}
+        self.backend.poll_status()
+        self.assertIs(self.ctrl.active_backend, self.backend)
+
+    def test_without_notice_function_nothing_happens(self):
+        backend = BluetoothBackend(self.client, self.ctrl, self.publish)
+        backend.poll_status()
+        self.client.connected = {PHONE: 'Pixel 8'}
+        backend.poll_status()
 
 
 class TestActive(Base):
